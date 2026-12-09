@@ -67,9 +67,13 @@ def _validated[T](build: Callable[[], T], what: str) -> T:
 
 def _dec(value: Any, key: str) -> Decimal:
     # Trading API sends money as strings; Market Data sends JSON numbers, which the
-    # adapter parses as Decimal (never float). Both arrive here as str or Decimal.
+    # adapter parses as Decimal (never float); whole numbers in that JSON arrive as int.
     if isinstance(value, Decimal):
         return value
+    # A whole-number price in Market Data JSON (e.g. "c": 601) parses as int, not
+    # Decimal. int converts exactly; bool is an int subclass and is refused.
+    if isinstance(value, int) and not isinstance(value, bool):
+        return Decimal(value)
     if isinstance(value, str):
         try:
             return Decimal(value)
