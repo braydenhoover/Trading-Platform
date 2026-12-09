@@ -32,6 +32,8 @@ REDACTED = "**********"
 _MIN_REGISTERED_LEN = 8
 _registered_secrets: set[str] = set()
 
+_THIRD_PARTY_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "fastapi")
+
 _SENSITIVE_KEY = re.compile(
     r"(pass(word|wd)?|secret|token|api[_-]?key|key[_-]?id|authorization|cookie|credential|dsn|database_url)",
     re.IGNORECASE,
@@ -173,6 +175,13 @@ def configure_logging(level: str = "INFO", stream: TextIO | None = None) -> None
     root.handlers.clear()
     root.addHandler(handler)
     root.setLevel(level)
+
+    # Servers like uvicorn install their own handlers that bypass ours (and
+    # redaction). Strip them so every record propagates to the root handler.
+    for name in _THIRD_PARTY_LOGGERS:
+        lg = logging.getLogger(name)
+        lg.handlers.clear()
+        lg.propagate = True
 
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
