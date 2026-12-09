@@ -50,11 +50,14 @@ class AccountSnapshot(DomainModel):
 
     ``settled_cash`` is cash that can pay for a buy without margin.
     ``long_market_value`` is the market value of all long positions.
+    ``previous_close_equity`` is equity at the previous session's close, the
+    baseline for the daily loss limit. ``None`` if the broker did not report it.
     """
 
     equity: Dec
     settled_cash: Dec
     long_market_value: NonNegativeDecimal
+    previous_close_equity: PositiveDecimal | None = None
     as_of: UtcDatetime
 
 

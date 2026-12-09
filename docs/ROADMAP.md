@@ -9,7 +9,7 @@ In scope: proposal → risk engine → Alpaca paper adapter → audit trail, plu
 | 1 | Domain model and audit store | Done |
 | 2 | Risk engine | Done |
 | 3 | Broker adapter interface, fake broker, Alpaca paper adapter | Code done; recorded fixtures pending paper keys (P3-6) |
-| 4 | Execution pipeline, reconciliation, kill switch | |
+| 4 | Execution pipeline, reconciliation, kill switch | Done |
 | 5 | End-to-end paper run (at least 5 market days) | |
 
 Phase 0 exit: `docker compose up` gives a ready API, CI is green, and the four guard tests pass (mode lock, redaction, role privileges, import boundary).

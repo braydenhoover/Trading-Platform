@@ -145,6 +145,7 @@ def test_account_maps_documented_fields(server: Server) -> None:
     server.on("GET", "/v2/account", body=fixture("account.json"))
     a = make(server).get_account()
     assert a.equity == Decimal("123346.11")
+    assert a.previous_close_equity == Decimal("122011.09751111286868")
     assert a.long_market_value == Decimal("1259.61")
     # min(cash 122086.5, non_marginable_buying_power 122086.5)
     assert a.settled_cash == Decimal("122086.5")

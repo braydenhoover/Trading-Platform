@@ -4,6 +4,9 @@
 - P4-1: audit-backed ledger (Postgres and in-memory), advisory lock, migration 0003 (`event_type` index).
 - P4-2: kill switch: default set, audited set with order cancel, operator-only clear after a fresh passing reconciliation.
 - P4-3: execution pipeline (`handle_proposal`) and risk state built from the ledger; kill-switch reasons and three submit failures set the switch.
+- P4-4: reconciliation (mismatch sets the switch), order updates, equity marks, round trips.
+- P4-5: `python -m tradeplat.ops` operator CLI and worker; `AccountSnapshot.previous_close_equity`.
+- P4-6: ARCHITECTURE, RUNBOOK, DECISIONS (D-046 to D-048).
 
 ## Milestone 1, Phase 3
 - P3-1: `Broker` interface and error contract.
