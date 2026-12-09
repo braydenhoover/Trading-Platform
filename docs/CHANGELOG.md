@@ -6,6 +6,9 @@
 - P5-3: `scripts/paper-trade.sh` starts the database, migrates and runs the worker on the owner's computer.
 - P5-4: docs.
 
+## Unreleased: Security
+- SECURITY: operator controls are shell-only; no HTTP endpoint without authentication (D-048, owner-approved).
+
 ## Unreleased: P3-6
 - Verified against the paper account (owner's probe run, all checks passed).
 - Read-only paper-account probe, `python -m tradeplat.brokers.alpaca.probe`.

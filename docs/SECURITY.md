@@ -28,6 +28,9 @@ Implemented in P0-3: `SecretStr` values, sensitive key names, registered exact v
 - Triggers reject UPDATE, DELETE and TRUNCATE for every role, including `owner` and the superuser. Removing that protection takes an explicit migration that drops the trigger, which code review must catch.
 - Payloads are domain models dumped to JSON. They must never hold credentials; settings objects are not domain models and are never audited.
 
+## Operator controls
+Arming and disarming the kill switch, reconciling, re-baselining and proposing orders are shell commands only (`python -m tradeplat.ops`), run on the host by the owner and audited as `operator`. The HTTP API exposes none of them, because it has no authentication in M1. Adding any such endpoint needs authentication first and the owner's approval (D-048, approved by the owner 2026-12-09).
+
 ## Import boundary
 See ARCHITECTURE.
 

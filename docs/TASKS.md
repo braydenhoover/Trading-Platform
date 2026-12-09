@@ -58,5 +58,5 @@ Phase 4 exit: CI green; an end-to-end test drives proposal → risk → fake bro
 ## Owner to-dos
 - [x] Approve the recommended RISK_POLICY limits before Phase 2. (PR #9)
 - [ ] Confirm employer approval before any live trading (post-M1).
-- [ ] Decide whether SECURITY should record that operator controls are shell-only (D-048); not changed without your OK.
+- [x] SECURITY records that operator controls are shell-only (D-048, approved 2026-12-09).
 - [x] Create Alpaca paper keys and put them in your local environment (never in the repo or chat) so P3-6 can run.
