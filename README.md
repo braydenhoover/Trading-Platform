@@ -30,6 +30,7 @@ Set `POSTGRES_PASSWORD`, `OWNER_DB_PASSWORD`, and `APP_DB_PASSWORD` in your shel
 ```sh
 docker compose up -d db          # TimescaleDB; creates the owner and app roles on first start
 docker compose up migrate        # alembic upgrade head, as the owner role
+docker compose up -d --wait      # db + migrate + API on http://127.0.0.1:8000 (/healthz, /readyz)
 ```
 
 Integration tests need the database and the two DSNs:

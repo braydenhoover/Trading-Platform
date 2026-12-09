@@ -141,3 +141,24 @@ def test_settings_secrets_registered_from_config(
     finally:
         get_settings.cache_clear()
     assert fake not in stream.getvalue()
+
+
+def test_uvicorn_loggers_are_routed_through_redaction() -> None:
+    # Simulate uvicorn having installed its own handler before we configure.
+    uv_logger = logging.getLogger("uvicorn.error")
+    rogue = io.StringIO()
+    uv_logger.addHandler(logging.StreamHandler(rogue))
+    uv_logger.propagate = False
+
+    buf = io.StringIO()
+    configure_logging("INFO", stream=buf)
+    fake = _rand(30)
+    register_secret(fake)
+    try:
+        uv_logger.info("server says %s", fake)
+        assert rogue.getvalue() == ""
+        assert "server says" in buf.getvalue()
+        assert fake not in buf.getvalue()
+    finally:
+        clear_registered_secrets()
+        logging.getLogger().handlers.clear()
