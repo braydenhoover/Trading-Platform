@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased: Long-term core
+- `core_hold` strategy and `core_momentum` runner (D-055): about half the account held long-term in SPY/QQQ/DIA/IWM; momentum leaves those alone and trades the other six stocks. `scripts/paper-trade.sh` runs `core_momentum` by default.
+
 ## Unreleased: Fix
 - Alpaca market data: whole-number prices (JSON int, e.g. `"c": 601`) now parse as exact `Decimal`; they were rejected, so the momentum strategy saw "market data unavailable" every minute (first paper run, 2026-12-09).
 

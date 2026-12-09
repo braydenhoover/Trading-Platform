@@ -5,7 +5,8 @@ Each minute, for every symbol, compare the average of the last 3 completed
 bars only. At most one order per minute, exits first:
 
 1. Exit: holding shares and fast is 0.10% or more below slow -> sell all at the bid.
-   From 15 minutes before the close every position is sold (flat overnight).
+   From 15 minutes before the close every position is sold (flat overnight),
+   except the long-term core holdings in ``leave_alone`` (D-055), never touched here.
 2. Entry: no shares, fast 0.10% or more above slow -> buy at the ask, sized to 90%
    of the risk policy's per-order cap. Strongest signal first. Not in the last
    30 minutes of the session, at most 2 buys per symbol per day, and not within
@@ -66,6 +67,8 @@ class MomentumParams:
     flatten_before_close: timedelta = timedelta(minutes=15)
     max_buys_per_symbol_per_day: int = 2
     reentry_cooldown: timedelta = timedelta(minutes=30)
+    # Long-term holdings owned by another strategy (core_hold): never sold or bought here.
+    leave_alone: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +87,8 @@ class MomentumView:
 class SymbolIntent:
     symbol: str
     intent: Intent
+    # Which strategy proposed it, for the audit trail; None means the runner's own.
+    proposed_by: str | None = None
 
 
 def _avg(values: list[Decimal]) -> Decimal:
@@ -132,7 +137,7 @@ def decide(view: MomentumView, p: MomentumParams) -> SymbolIntent | None:
     # 1. Exits, in symbol order.
     for sym in sorted({pos.symbol for pos in view.snapshot.positions}):
         held = view.snapshot.position_quantity(sym)
-        if held <= 0 or sym in open_symbols or sym in view.paused:
+        if held <= 0 or sym in open_symbols or sym in view.paused or sym in p.leave_alone:
             continue
         q = _usable_quote(view.quotes.get(sym), sym, now, p)
         if q is None:
@@ -167,6 +172,8 @@ def decide(view: MomentumView, p: MomentumParams) -> SymbolIntent | None:
 
     best: tuple[Decimal, str, Quote] | None = None
     for sym in p.symbols:
+        if sym in p.leave_alone:
+            continue
         if sym in held_symbols or sym in open_symbols or sym in view.paused:
             continue
         mine = [o for o in today_orders if o.symbol == sym]

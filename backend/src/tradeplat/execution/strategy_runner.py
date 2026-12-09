@@ -12,7 +12,7 @@ rejections. After a rejection it holds that symbol back for ``cooldown``.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Literal
 from uuid import uuid4
@@ -26,7 +26,8 @@ from tradeplat.execution.pipeline import PipelineResult, handle_proposal
 from tradeplat.execution.state import MARKET_TZ, build_risk_state
 from tradeplat.logging import get_logger
 from tradeplat.risk.limits import PAPER_LIMITS, RiskLimits
-from tradeplat.strategy import momentum, spy_trend
+from tradeplat.strategy import core_hold, momentum, spy_trend
+from tradeplat.strategy.core_hold import CORE_WEIGHTS, CoreParams, CoreView
 from tradeplat.strategy.momentum import MOMENTUM, MomentumParams, MomentumView, SymbolIntent
 from tradeplat.strategy.spy_trend import SPY_TREND, MarketView, TrendParams
 
@@ -73,7 +74,7 @@ class StrategyRunner:
         symbol, intent = chosen.symbol, chosen.intent
         proposal = OrderProposal(
             proposal_id=uuid4(),
-            proposed_by=self.name,
+            proposed_by=chosen.proposed_by or self.name,
             created_at=clock(),
             symbol=symbol,
             side=intent.side,
@@ -88,6 +89,7 @@ class StrategyRunner:
             "strategy.proposed",
             proposal_id=str(proposal.proposal_id),
             symbol=symbol,
+            proposed_by=proposal.proposed_by,
             side=intent.side.value,
             outcome=result.outcome,
         )
@@ -184,7 +186,92 @@ class MomentumRunner(StrategyRunner):
         return "hold" if chosen is None else chosen
 
 
+def core_params(limits: RiskLimits) -> CoreParams:
+    """Core sizing follows the risk limits; every weight must fit the per-position cap."""
+    for sym, weight in CORE_WEIGHTS:
+        if sym not in limits.allowlist or weight >= limits.max_position_pct_equity:
+            raise ValueError(f"core weight for {sym} does not fit the risk limits")
+    return CoreParams(
+        weights=CORE_WEIGHTS,
+        order_pct_equity=limits.max_order_pct_equity,
+        order_notional=limits.max_order_notional,
+        position_notional=limits.max_position_notional,
+        max_orders_per_day=max(1, limits.max_orders_per_day - 4),
+        max_open_orders=limits.max_open_orders,
+        max_gross_pct_equity=limits.max_gross_exposure_pct_equity,
+        max_quote_age=limits.max_quote_age,
+    )
+
+
+@dataclass
+class CoreMomentumRunner(StrategyRunner):
+    """Long-term core first (D-055), then intraday momentum on the other symbols.
+
+    At most one proposal per call. The core is built (and topped up) before
+    momentum may use what is left of the gross-exposure room. Momentum never
+    buys or sells the core symbols, so its flat-by-the-close rule leaves them held.
+    """
+
+    name: str = MOMENTUM
+    core: CoreParams | None = None
+    params: MomentumParams | None = None
+
+    def _intent(
+        self, broker: Broker, *, now: datetime, clock: Callable[[], datetime]
+    ) -> SymbolIntent | Skip:
+        c = self.core or core_params(self.limits)
+        base = self.params or momentum_params(self.limits)
+        p = replace(
+            base,
+            symbols=tuple(s for s in base.symbols if s not in c.symbols),
+            leave_alone=base.leave_alone | c.symbols,
+        )
+        today = now.astimezone(MARKET_TZ).date()
+        session = broker.get_session(today)
+        if session is None or now < session.open_at or now >= session.close_at:
+            return "hold"
+        account = broker.get_account()
+        snapshot = broker.get_broker_snapshot()
+        traded = sorted((set(p.symbols) | {pos.symbol for pos in snapshot.positions}) - c.symbols)
+        bars = {
+            s: broker.get_intraday_bars(s, minutes=p.bar_minutes, start=session.open_at, end=now)
+            for s in traded
+        }
+        quotes: dict[str, Quote] = {}
+        for s in sorted(set(traded) | c.symbols):
+            try:
+                quotes[s] = broker.get_quote(s)
+            except BrokerError as e:
+                log.warning("strategy.quote_unavailable", symbol=s, error=type(e).__name__)
+        at = clock()
+        paused = self.paused(now)
+        chosen = core_hold.decide(
+            CoreView(
+                now=at,
+                session=session,
+                account=account,
+                snapshot=snapshot,
+                quotes=quotes,
+                paused=paused,
+            ),
+            c,
+        ) or momentum.decide(
+            MomentumView(
+                now=at,
+                session=session,
+                account=account,
+                snapshot=snapshot,
+                quotes=quotes,
+                bars=bars,
+                paused=paused,
+            ),
+            p,
+        )
+        return "hold" if chosen is None else chosen
+
+
 RUNNERS: dict[str, Callable[[], StrategyRunner]] = {
     "spy_trend": SpyTrendRunner,
     "momentum": MomentumRunner,
+    "core_momentum": CoreMomentumRunner,
 }
