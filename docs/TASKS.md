@@ -12,7 +12,13 @@
 Phase 0 exit: `docker compose up` gives a ready API, CI is green, and the four guard tests pass (mode lock, redaction, role privileges, import boundary).
 
 ## Phase 1: Domain model and audit store
-_To be broken into tickets._
+- [x] **P1-1 Domain model.** Proposal, risk decision, order request, order update, fill, position. Decimal only, UTC-aware timestamps, limit/day only. Tests: floats, NaN/Inf, non-positive values, naive timestamps rejected; approval fails closed; order request only from an approved decision.
+- [x] **P1-2 Audit table migration.** `trading.audit_event`; `app` SELECT + column-level INSERT; triggers block UPDATE/DELETE/TRUNCATE. Tests: `app` cannot mutate or drop; `owner` blocked by trigger; `app` cannot set `id` or `recorded_at`.
+- [x] **P1-3 Audit store.** `append_event` and `read_events` on a caller's connection. Tests: full proposal → decision → request story round-trips exactly; rollback drops the audit row; floats in payloads rejected; Core table matches migration.
+- [x] **P1-4 Import boundaries.** `domain` and `audit` join the no-AI contract; new purity contract for `domain` and `risk`. Tests: planted imports break each contract.
+- [x] **P1-5 Docs.**
+
+Phase 1 exit: CI green; the audit guard tests (append-only for app and owner) and the domain guard tests (no floats, fail-closed approval) pass.
 
 ## Owner to-dos
 - [ ] Set RISK_POLICY limits before Phase 2.

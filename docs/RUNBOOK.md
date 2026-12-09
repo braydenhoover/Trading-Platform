@@ -16,6 +16,12 @@ See README.
 ## Migrations
 `docker compose up migrate`, which runs as the `owner` role.
 
+Never run `alembic downgrade` below `0002` on a database you care about: it drops the audit trail.
+
+## Audit trail
+- Read one order's history: `SELECT id, recorded_at, event_type, actor, payload FROM trading.audit_event WHERE correlation_id = '<proposal id>' ORDER BY id;`
+- Rows cannot be changed or deleted, by design. A wrong event is corrected by appending a new event, never by editing.
+
 ## CI
 Jobs: secret scan, lint/types/import boundary, tests (with Postgres), compose smoke test.
 

@@ -20,3 +20,13 @@ Format: date, decision, why, consequences.
 - **2026-12-09 D-013 `tradeplat.ai` exists as an empty reserved package** so import-linter can forbid it now. No AI code in M1.
 - **2026-12-09 D-014 Pin images and tools:** TimescaleDB `2.32.2-pg17`, gitleaks `8.30.1`, CI actions pinned to SHAs.
 - **2026-12-09 D-015 No custom Alpaca gitleaks rule yet.** The key format will be verified against Alpaca docs in Phase 3 rather than guessed.
+
+## Phase 1
+- **2026-12-09 D-016 Floats are rejected, not converted,** in every money and quantity field and anywhere in an audit payload. `Decimal("0.1")` and `"0.1"` are accepted; `0.1` raises. JSON numbers with a fraction count as floats.
+- **2026-12-09 D-017 Domain models are frozen Pydantic models** in a pure `tradeplat.domain` package, guarded by an import-linter purity contract shared with `tradeplat.risk`.
+- **2026-12-09 D-018 `OrderRequest` only from an approved `RiskDecision`.** An approved decision cannot exist without at least one check, all passed. `client_order_id` = proposal id (deterministic, idempotent retries). Alpaca's `client_order_id` limits are to be verified in Phase 3.
+- **2026-12-09 D-019 One audit table, generic jsonb payload,** keyed by `correlation_id`. No per-event tables. Payload shape comes from the domain model that produced it.
+- **2026-12-09 D-020 Append-only twice over:** `app` gets SELECT plus column-level INSERT (cannot set `id` or `recorded_at`); triggers block UPDATE, DELETE, TRUNCATE for every role, including `owner` and superuser.
+- **2026-12-09 D-021 Audit table is a plain table, not a hypertable.** Volume is tiny in M1; hypertables complicate unique keys. Revisit if needed.
+- **2026-12-09 D-022 No hash chain on audit rows yet.** Privileges plus triggers cover M1. A hash chain would add tamper evidence against the `owner` role; deferred until there is a reason.
+- **2026-12-09 D-023 Price tick sizes and fractional shares are not enforced in the domain.** They are broker or policy rules (Phase 2/3), not shape rules, and are not yet verified against Alpaca docs.

@@ -1,4 +1,7 @@
-"""P0-6 guard test: the order path cannot import AI code.
+"""Guard tests for the import-linter contracts.
+
+P0-6: the order path cannot import AI code.
+P1-4: the domain model and the risk engine cannot import I/O code.
 
 Runs import-linter against the real tree (must pass) and against a temporary
 copy with a planted forbidden import in each guarded package (must fail).
@@ -17,8 +20,18 @@ import pytest
 BACKEND = Path(__file__).resolve().parents[1]
 LINT_IMPORTS = Path(sys.executable).with_name("lint-imports")
 
-GUARDED = ["risk", "execution", "brokers"]
+GUARDED = ["domain", "risk", "execution", "brokers", "audit"]
 FORBIDDEN = ["import anthropic", "from openai import OpenAI", "from tradeplat import ai"]
+
+PURE = ["domain", "risk"]
+IMPURE = [
+    "import sqlalchemy",
+    "import psycopg",
+    "from fastapi import FastAPI",
+    "from tradeplat import db",
+    "from tradeplat.audit import store",
+    "from tradeplat import brokers",
+]
 
 
 def _lint_imports(cwd: Path, src: Path) -> subprocess.CompletedProcess[str]:
@@ -36,19 +49,31 @@ def _lint_imports(cwd: Path, src: Path) -> subprocess.CompletedProcess[str]:
 def test_real_tree_keeps_the_contract() -> None:
     result = _lint_imports(BACKEND, BACKEND / "src")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "1 kept, 0 broken" in result.stdout
+    assert "2 kept, 0 broken" in result.stdout
 
 
-@pytest.mark.parametrize("package", GUARDED)
-@pytest.mark.parametrize("statement", FORBIDDEN)
-def test_planted_forbidden_import_breaks_the_contract(
-    tmp_path: Path, package: str, statement: str
-) -> None:
+def _plant(tmp_path: Path, package: str, statement: str) -> subprocess.CompletedProcess[str]:
     shutil.copytree(BACKEND / "src", tmp_path / "src")
     shutil.copy(BACKEND / "pyproject.toml", tmp_path / "pyproject.toml")
     target = tmp_path / "src" / "tradeplat" / package / "planted.py"
     target.write_text(f"{statement}\n")
 
-    result = _lint_imports(tmp_path, tmp_path / "src")
+    return _lint_imports(tmp_path, tmp_path / "src")
+
+
+@pytest.mark.parametrize("package", GUARDED)
+@pytest.mark.parametrize("statement", FORBIDDEN)
+def test_planted_ai_import_breaks_the_contract(
+    tmp_path: Path, package: str, statement: str
+) -> None:
+    result = _plant(tmp_path, package, statement)
     assert result.returncode != 0, result.stdout
-    assert "BROKEN" in result.stdout
+    assert "never imports AI code BROKEN" in result.stdout
+
+
+@pytest.mark.parametrize("package", PURE)
+@pytest.mark.parametrize("statement", IMPURE)
+def test_planted_io_import_breaks_purity(tmp_path: Path, package: str, statement: str) -> None:
+    result = _plant(tmp_path, package, statement)
+    assert result.returncode != 0, result.stdout
+    assert "are pure (no I/O) BROKEN" in result.stdout

@@ -2,7 +2,7 @@
 
 Personal autonomous trading platform. Milestone 1: Alpaca **paper** trading behind a deterministic risk engine. See `CLAUDE.md` for rules and scope.
 
-> Status: Phase 0 (skeleton and guardrails). Docs: [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Tasks](docs/TASKS.md) · [Security](docs/SECURITY.md) · [Risk policy](docs/RISK_POLICY.md) · [Runbook](docs/RUNBOOK.md) · [Decisions](docs/DECISIONS.md) · [Changelog](docs/CHANGELOG.md)
+> Status: Phase 1 (domain model and audit store). Docs: [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Tasks](docs/TASKS.md) · [Security](docs/SECURITY.md) · [Risk policy](docs/RISK_POLICY.md) · [Runbook](docs/RUNBOOK.md) · [Decisions](docs/DECISIONS.md) · [Changelog](docs/CHANGELOG.md)
 
 ## Prerequisites
 - [uv](https://docs.astral.sh/uv/) (installs Python 3.12 for you)

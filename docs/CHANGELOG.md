@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased: Milestone 1, Phase 0
+## Unreleased: Milestone 1, Phase 1
+- P1-1: pure `tradeplat.domain` model (proposal, risk decision, order request, order update, fill, position), Decimal only.
+- P1-2: migration 0002, append-only `trading.audit_event` (privileges and triggers).
+- P1-3: `tradeplat.audit` store: `append_event`, `read_events`.
+- P1-4: import-linter purity contract for `domain` and `risk`; `domain` and `audit` join the no-AI contract.
+- P1-5: docs.
+
+## Milestone 1, Phase 0
 - P0-1: uv project, ruff, mypy, pre-commit with gitleaks; planted-key guard test.
 - P0-2: env-only settings; `TRADING_MODE` locked to `paper`; secrets as `SecretStr`.
 - P0-3: JSON logging with secret redaction, including tracebacks.
