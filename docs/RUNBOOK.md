@@ -72,7 +72,7 @@ cd ~/Trading-Platform
 - `KILL SWITCH SET by ...` means trading stopped by itself. Read the reason, check the Alpaca paper dashboard, then Control-C and start again to re-arm (see "Reconciliation mismatch" if it was a mismatch).
 - Control-C stops the worker. Open day orders expire at the close. The Mac stays awake while it runs (`caffeinate`), but keep the lid open.
 - The default strategy is `momentum` (all 10 approved stocks, several trades a day, flat by the close). `STRATEGY=spy_trend ./scripts/paper-trade.sh` runs the slower SPY starter instead. Rules: ARCHITECTURE "Strategies", DECISIONS D-050 and D-053.
-- Start it by 10:30 ET at the latest: momentum needs an hour of today's 5-minute bars before its first trade, and keep it running until 4:00 PM ET so it can sell everything at 3:45.
+- Momentum's first trade comes at about 10:30 ET at the earliest (it needs an hour of today's 5-minute bars, which it reads from the open whenever you start). Keep it running until 4:00 PM ET so it can sell everything from 3:45.
 
 ## Paper-account probe (P3-6)
 Read-only check that the Alpaca adapter understands your paper account. It sends only GET requests and never prints keys, account numbers or ids.
