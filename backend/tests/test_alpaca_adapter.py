@@ -339,6 +339,28 @@ def test_daily_bars_use_new_york_dates_and_exact_decimals(server: Server) -> Non
     assert params["adjustment"] == "split"
 
 
+def test_whole_number_prices_parse_as_exact_decimals(server: Server) -> None:
+    # Seen on the paper account 2026-12-09: Market Data sends "c": 601 for a whole price.
+    body = fixture("bars_spy.json")
+    body["bars"][0]["c"] = 601
+    server.on("GET", BARS_PATH, body=body)
+    bars = make(server).get_daily_bars("SPY", start=BARS_START, end=BARS_END)
+    assert bars[0].close == Decimal(601)
+    assert isinstance(bars[0].close, Decimal)
+    snap = fixture("snapshot_aapl.json")
+    snap["latestQuote"]["bp"] = 172
+    server.on("GET", "/v2/stocks/AAPL/snapshot", body=snap)
+    assert make(server).get_quote("AAPL").bid == Decimal(172)
+
+
+def test_boolean_price_is_refused(server: Server) -> None:
+    body = fixture("bars_spy.json")
+    body["bars"][0]["c"] = True
+    server.on("GET", BARS_PATH, body=body)
+    with pytest.raises(BrokerDataError):
+        make(server).get_daily_bars("SPY", start=BARS_START, end=BARS_END)
+
+
 def test_daily_bars_null_list_is_empty(server: Server) -> None:
     server.on("GET", BARS_PATH, body={"bars": None, "next_page_token": None, "symbol": "SPY"})
     assert make(server).get_daily_bars("SPY", start=BARS_START, end=BARS_END) == ()
