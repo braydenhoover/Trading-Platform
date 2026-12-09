@@ -43,6 +43,10 @@ class Settings(BaseSettings):
 
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
+    def secret_values(self) -> list[SecretStr]:
+        """All secret fields that are set, for registering with log redaction."""
+        return [v for v in self.__dict__.values() if isinstance(v, SecretStr)]
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
