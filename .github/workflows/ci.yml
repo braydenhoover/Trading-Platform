@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  UV_PYTHON: "3.12"
+
+jobs:
+  secrets:
+    name: Secret scan (full history)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          sudo tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
+          gitleaks version
+      - name: Scan
+        run: gitleaks git --redact --no-banner --verbose .
+
+  lint:
+    name: Lint, types, import boundary
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run lint-imports
+
+  test:
+    name: Unit and integration tests
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: timescale/timescaledb:2.32.2-pg17
+        env:
+          POSTGRES_DB: trading
+          POSTGRES_USER: postgres
+          # Throwaway superuser password for an ephemeral CI container.
+          POSTGRES_PASSWORD: ci-superuser-throwaway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d trading"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install gitleaks (needed by the secret-scanning guard test)
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          sudo tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
+          gitleaks version
+      - name: Generate role passwords for this run
+        run: |
+          for v in OWNER_DB_PASSWORD APP_DB_PASSWORD; do
+            pw="$(openssl rand -hex 24)"
+            echo "::add-mask::$pw"
+            echo "$v=$pw" >> "$GITHUB_ENV"
+          done
+      - name: Create roles (same script as docker compose)
+        env:
+          PGHOST: localhost
+          PGPASSWORD: ci-superuser-throwaway
+          POSTGRES_USER: postgres
+          POSTGRES_DB: trading
+        run: bash docker/postgres/init-roles.sh
+      - name: Tests
+        working-directory: backend
+        env:
+          REQUIRE_INTEGRATION: "1"
+        run: |
+          export DATABASE_URL="postgresql+psycopg://app:${APP_DB_PASSWORD}@localhost:5432/trading"
+          export MIGRATIONS_DATABASE_URL="postgresql+psycopg://owner:${OWNER_DB_PASSWORD}@localhost:5432/trading"
+          uv sync --frozen
+          uv run pytest
+
+  compose:
+    name: docker compose up gives a ready API
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Generate passwords for this run
+        run: |
+          for v in POSTGRES_PASSWORD OWNER_DB_PASSWORD APP_DB_PASSWORD; do
+            pw="$(openssl rand -hex 24)"
+            echo "::add-mask::$pw"
+            echo "$v=$pw" >> "$GITHUB_ENV"
+          done
+      - run: docker compose up -d --build --wait --wait-timeout 180
+      - run: curl -fsS http://127.0.0.1:8000/healthz
+      - run: curl -fsS http://127.0.0.1:8000/readyz
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v
