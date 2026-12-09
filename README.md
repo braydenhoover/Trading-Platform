@@ -24,4 +24,20 @@ uv run mypy
 uv run pytest
 ```
 
+## Local database (Docker)
+Set `POSTGRES_PASSWORD`, `OWNER_DB_PASSWORD`, and `APP_DB_PASSWORD` in your shell (or a local, git-ignored `.env` that only Compose reads). Use URL-safe characters.
+
+```sh
+docker compose up -d db          # TimescaleDB; creates the owner and app roles on first start
+docker compose up migrate        # alembic upgrade head, as the owner role
+```
+
+Integration tests need the database and the two DSNs:
+```sh
+export DATABASE_URL=postgresql+psycopg://app:$APP_DB_PASSWORD@127.0.0.1:5432/trading
+export MIGRATIONS_DATABASE_URL=postgresql+psycopg://owner:$OWNER_DB_PASSWORD@127.0.0.1:5432/trading
+cd backend && uv run pytest
+```
+Without them, integration tests skip. With `REQUIRE_INTEGRATION=1` (CI) they fail instead.
+
 Never commit `.env` or anything under `secrets/`.
