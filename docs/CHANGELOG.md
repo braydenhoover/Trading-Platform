@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased: Milestone 1, Phase 1
+## Unreleased: Risk policy
+- Recommended conservative paper-trading limits in RISK_POLICY (pending owner approval).
+
+## Milestone 1, Phase 1
 - P1-1: pure `tradeplat.domain` model (proposal, risk decision, order request, order update, fill, position), Decimal only.
 - P1-2: migration 0002, append-only `trading.audit_event` (privileges and triggers).
 - P1-3: `tradeplat.audit` store: `append_event`, `read_events`.

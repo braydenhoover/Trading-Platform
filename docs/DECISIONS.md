@@ -30,3 +30,8 @@ Format: date, decision, why, consequences.
 - **2026-12-09 D-021 Audit table is a plain table, not a hypertable.** Volume is tiny in M1; hypertables complicate unique keys. Revisit if needed.
 - **2026-12-09 D-022 No hash chain on audit rows yet.** Privileges plus triggers cover M1. A hash chain would add tamper evidence against the `owner` role; deferred until there is a reason.
 - **2026-12-09 D-023 Price tick sizes and fractional shares are not enforced in the domain.** They are broker or policy rules (Phase 2/3), not shape rules, and are not yet verified against Alpaca docs.
+
+## Risk policy
+- **2026-12-09 D-024 Recommended paper-trading limits adopted as RISK_POLICY defaults** (drafted by Claude at the owner's request, pending owner approval): allowlist of 10 liquid names, long only, whole shares, no margin; order ≤ min(2% equity, $2,000); position ≤ min(10% equity, $10,000); gross ≤ 50%; ±1% price collar; 09:35–15:55 ET; daily/weekly/peak loss limits of 2%/5%/10% set the kill switch; fail closed on stale quotes (5 s), snapshots (60 s) or reconciliation (5 min).
+- **2026-12-09 D-025 Kill switch never liquidates and starts set.** It blocks new orders and cancels open ones; flattening and clearing are operator actions.
+- **2026-12-09 D-026 Limits live in versioned repo config, not runtime settings.** Loosening needs owner approval on the PR.
