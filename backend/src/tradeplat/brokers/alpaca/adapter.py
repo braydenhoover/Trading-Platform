@@ -185,8 +185,8 @@ class AlpacaPaperBroker:
 
     def get_session(self, day: date) -> MarketSession | None:
         fetched_at = self._clock()
-        # UNVERIFIED: the spec types start/end as date-time but documents them as
-        # dates; plain YYYY-MM-DD is what the probe must confirm.
+        # The spec types start/end as date-time; plain YYYY-MM-DD was confirmed
+        # against the paper account on 2026-12-09 (P3-6).
         days = self._get(
             self._trading, "/v2/calendar", {"start": day.isoformat(), "end": day.isoformat()}
         )
@@ -198,8 +198,8 @@ class AlpacaPaperBroker:
             "GET",
             "/v2/orders:by_client_order_id",
             params={"client_order_id": client_order_id},
-            # UNVERIFIED: the spec documents only 200; 404 for "no such order"
-            # is assumed and must be confirmed by the probe.
+            # The spec documents only 200; 404 for an unknown id was confirmed
+            # against the paper account on 2026-12-09 (P3-6).
             ok=(200, 404),
         )
         if resp.status_code == 404:
