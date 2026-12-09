@@ -22,6 +22,7 @@ from tradeplat.brokers.base import BrokerDataError
 from tradeplat.domain.market import (
     AccountSnapshot,
     DailyBar,
+    IntradayBar,
     MarketSession,
     OrderActivity,
     Quote,
@@ -242,6 +243,41 @@ def parse_daily_bars(
     if dates != sorted(set(dates)):
         raise BrokerDataError("bars are not in strictly increasing date order")
     if any(d < start or d > end for d in dates):
+        raise BrokerDataError("bar outside the requested range")
+    return tuple(bars)
+
+
+def parse_intraday_bars(
+    obj: Mapping[str, Any], *, symbol: str, start: datetime, end: datetime
+) -> tuple[IntradayBar, ...]:
+    """``GET /v2/stocks/{symbol}/bars`` with an intraday timeframe such as ``5Min``.
+
+    The spec does not say whether ``t`` is the start or the end of the interval
+    (UNVERIFIED). Callers treat a bar as complete only a full interval after ``t``,
+    which is safe under either reading (D-053).
+    """
+    if obj.get("symbol") not in (None, symbol):
+        raise BrokerDataError("bars are for a different symbol")
+    if obj.get("next_page_token") is not None:
+        raise BrokerDataError("bars response is paged; refusing a partial view")
+    raw = _get(obj, "bars")
+    if raw is None:
+        raw = []
+    if not isinstance(raw, list):
+        raise BrokerDataError("bars is not a list")
+    bars: list[IntradayBar] = []
+    for item in raw:
+        stamped = _ts(_get(item, "t"), "t")
+        close = _dec(_get(item, "c"), "c")
+
+        def build(t: datetime = stamped, c: Decimal = close) -> IntradayBar:
+            return IntradayBar(symbol=symbol, stamped_at=t, close=c)
+
+        bars.append(_validated(build, "bar"))
+    stamps = [b.stamped_at for b in bars]
+    if stamps != sorted(set(stamps)):
+        raise BrokerDataError("bars are not in strictly increasing time order")
+    if any(t < start or t > end for t in stamps):
         raise BrokerDataError("bar outside the requested range")
     return tuple(bars)
 

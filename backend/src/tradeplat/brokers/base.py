@@ -16,13 +16,14 @@ Error contract:
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Protocol
 
 from tradeplat.domain.market import (
     AccountSnapshot,
     BrokerSnapshot,
     DailyBar,
+    IntradayBar,
     MarketSession,
     Quote,
 )
@@ -73,6 +74,12 @@ class Broker(Protocol):
 
     def get_daily_bars(self, symbol: str, *, start: date, end: date) -> tuple[DailyBar, ...]:
         """Completed daily bars with ``start <= session_date <= end``, oldest first."""
+        ...
+
+    def get_intraday_bars(
+        self, symbol: str, *, minutes: int, start: datetime, end: datetime
+    ) -> tuple[IntradayBar, ...]:
+        """Bars of ``minutes`` length stamped within [start, end], oldest first."""
         ...
 
     def get_session(self, day: date) -> MarketSession | None:

@@ -5,7 +5,7 @@
     python -m tradeplat.ops kill-switch clear --reason "..."
     python -m tradeplat.ops reconcile [--rebaseline]
     python -m tradeplat.ops propose --symbol AAPL --side buy --qty 10 --limit 187.25
-    python -m tradeplat.ops run [--interval 60] [--strategy spy_trend] [--ask-to-arm]
+    python -m tradeplat.ops run [--interval 60] [--strategy momentum|spy_trend] [--ask-to-arm]
 
 Everything an operator does here is audited with actor ``operator``. There is
 deliberately no HTTP endpoint for any of it: the API has no authentication in
@@ -39,7 +39,7 @@ from tradeplat.execution.ledger import Ledger
 from tradeplat.execution.pipeline import PipelineResult, handle_proposal
 from tradeplat.execution.reconcile import reconcile
 from tradeplat.execution.state import MARKET_TZ
-from tradeplat.execution.strategy_runner import StrategyRunner
+from tradeplat.execution.strategy_runner import RUNNERS, StrategyRunner
 from tradeplat.logging import get_logger
 
 log = get_logger(__name__)
@@ -122,7 +122,7 @@ def _print_status(ctx: Context) -> None:
     print(f"kill switch: {state} (by {s.actor or '-'} at {when}): {s.reason}", file=ctx.out)
 
 
-STRATEGIES = frozenset({"spy_trend"})
+STRATEGIES = frozenset(RUNNERS)
 
 ARM_PROMPT = """
 Reconciliation passed: the platform's records match your Alpaca paper account.
@@ -262,7 +262,7 @@ def main(argv: Sequence[str] | None, ctx_factory: Callable[[], Context]) -> int:
                 ctx,
                 interval=args.interval,
                 iterations=args.iterations,
-                strategy=StrategyRunner() if args.strategy == "spy_trend" else None,
+                strategy=RUNNERS[args.strategy]() if args.strategy else None,
                 ask_to_arm=args.ask_to_arm,
             )
     except KillSwitchError as e:

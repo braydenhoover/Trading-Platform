@@ -7,21 +7,22 @@ set or reconciliation is stale, and the worker can be armed by a human at its pr
 from __future__ import annotations
 
 import io
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
 
 from tests.harness import TODAY, Clock, arm, make_broker, set_quote, tick
-from tests.strategy_helpers import weekday_bars
+from tests.strategy_helpers import five_minute_bars, rising, weekday_bars
 from tradeplat.brokers.base import BrokerUnavailable
 from tradeplat.brokers.fake import FakeBroker
 from tradeplat.domain import AuditEventType, Side
 from tradeplat.execution.kill_switch import read_status, set_kill_switch
 from tradeplat.execution.ledger import InMemoryLedger
 from tradeplat.execution.pipeline import PipelineResult
-from tradeplat.execution.strategy_runner import StrategyRunner
+from tradeplat.execution.strategy_runner import MomentumRunner, SpyTrendRunner
 from tradeplat.ops import Context, main, run_worker
-from tradeplat.strategy import SPY_TREND
+from tradeplat.strategy import MOMENTUM, SPY_TREND
 
 D = Decimal
 
@@ -47,7 +48,7 @@ def ledger() -> InMemoryLedger:
 def test_quiet_while_the_kill_switch_is_set(
     ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
 ) -> None:
-    assert StrategyRunner().run_once(ledger, broker, clock=clock) == "kill_switch_set"
+    assert SpyTrendRunner().run_once(ledger, broker, clock=clock) == "kill_switch_set"
     assert ledger.of_type(AuditEventType.PROPOSAL_RECEIVED) == []
 
 
@@ -56,14 +57,14 @@ def test_quiet_when_reconciliation_is_stale(
 ) -> None:
     arm(ledger, clock)
     tick(clock, broker, 301)
-    assert StrategyRunner().run_once(ledger, broker, clock=clock) == "reconciliation_stale"
+    assert SpyTrendRunner().run_once(ledger, broker, clock=clock) == "reconciliation_stale"
 
 
 def test_proposes_through_the_risk_engine_and_is_audited(
     ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
 ) -> None:
     arm(ledger, clock)
-    result = StrategyRunner().run_once(ledger, broker, clock=clock)
+    result = SpyTrendRunner().run_once(ledger, broker, clock=clock)
     assert isinstance(result, PipelineResult)
     assert result.outcome == "submitted", result.decision.checks
     (received,) = ledger.of_type(AuditEventType.PROPOSAL_RECEIVED)
@@ -74,20 +75,20 @@ def test_proposes_through_the_risk_engine_and_is_audited(
     assert ledger.of_type(AuditEventType.RISK_DECIDED)
     assert ledger.of_type(AuditEventType.ORDER_SUBMITTED)
     # The order is open now, so the next minute does nothing.
-    assert StrategyRunner().run_once(ledger, broker, clock=clock) == "hold"
+    assert SpyTrendRunner().run_once(ledger, broker, clock=clock) == "hold"
 
 
 def test_data_failure_is_a_skip(ledger: InMemoryLedger, broker: FakeBroker, clock: Clock) -> None:
     arm(ledger, clock)
     broker.fail_next["get_daily_bars"] = BrokerUnavailable("timeout")
-    assert StrategyRunner().run_once(ledger, broker, clock=clock) == "data_unavailable"
+    assert SpyTrendRunner().run_once(ledger, broker, clock=clock) == "data_unavailable"
     assert ledger.of_type(AuditEventType.PROPOSAL_RECEIVED) == []
 
 
 def test_market_closed_is_a_hold(ledger: InMemoryLedger, broker: FakeBroker, clock: Clock) -> None:
     arm(ledger, clock)
     broker.sessions.clear()
-    assert StrategyRunner().run_once(ledger, broker, clock=clock) == "hold"
+    assert SpyTrendRunner().run_once(ledger, broker, clock=clock) == "hold"
 
 
 def test_rejection_starts_a_cooldown(
@@ -97,7 +98,7 @@ def test_rejection_starts_a_cooldown(
     # Previous close far away: the risk engine's previous-close band rejects.
     q = broker.quotes["SPY"]
     broker.quotes["SPY"] = q.model_copy(update={"previous_close": D("500")})
-    runner = StrategyRunner()
+    runner = SpyTrendRunner()
     result = runner.run_once(ledger, broker, clock=clock)
     assert isinstance(result, PipelineResult)
     assert result.outcome == "rejected"
@@ -130,7 +131,7 @@ def test_worker_armed_at_the_prompt_trades_a_full_round_trip(
     ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
 ) -> None:
     ctx = ctx_for(ledger, broker, clock, "yes\n")
-    run_worker(ctx, interval=60, iterations=1, strategy=StrategyRunner(), ask_to_arm=True)
+    run_worker(ctx, interval=60, iterations=1, strategy=SpyTrendRunner(), ask_to_arm=True)
     out = ctx.out.getvalue()  # type: ignore[attr-defined]
     assert "Type yes" in out
     assert "ARMED" in out
@@ -144,13 +145,13 @@ def test_worker_armed_at_the_prompt_trades_a_full_round_trip(
 
     # Price falls through the lower band: the worker sells the whole position.
     set_quote(broker, "SPY", "596.90", "597.00", clock.now)
-    run_worker(ctx, interval=60, iterations=2, strategy=StrategyRunner())
+    run_worker(ctx, interval=60, iterations=2, strategy=SpyTrendRunner())
     # A restart sets the switch again, so nothing trades until re-armed.
     assert read_status(ledger).is_set
     assert not [o for o in broker.get_broker_snapshot().orders if o.side is Side.SELL]
 
     ctx.inp = io.StringIO("yes\n")
-    run_worker(ctx, interval=60, iterations=1, strategy=StrategyRunner(), ask_to_arm=True)
+    run_worker(ctx, interval=60, iterations=1, strategy=SpyTrendRunner(), ask_to_arm=True)
     (sell,) = [o for o in broker.get_broker_snapshot().orders if o.side is Side.SELL]
     assert sell.quantity == buy.quantity
     assert sell.limit_price == D("596.90")
@@ -160,7 +161,7 @@ def test_worker_not_armed_without_yes(
     ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
 ) -> None:
     ctx = ctx_for(ledger, broker, clock, "no\n")
-    run_worker(ctx, interval=60, iterations=2, strategy=StrategyRunner(), ask_to_arm=True)
+    run_worker(ctx, interval=60, iterations=2, strategy=SpyTrendRunner(), ask_to_arm=True)
     out = ctx.out.getvalue()  # type: ignore[attr-defined]
     assert "not armed" in out
     assert "trading off" in out
@@ -188,7 +189,7 @@ def test_worker_reports_a_tripped_kill_switch(
             set_kill_switch(ledger, broker, actor="risk_engine", reason="daily loss", now=clock())
 
     ctx.sleep = sleep
-    run_worker(ctx, interval=60, iterations=2, strategy=StrategyRunner(), ask_to_arm=True)
+    run_worker(ctx, interval=60, iterations=2, strategy=SpyTrendRunner(), ask_to_arm=True)
     out = ctx.out.getvalue()  # type: ignore[attr-defined]
     assert "KILL SWITCH SET by risk_engine: daily loss" in out
 
@@ -209,3 +210,78 @@ def test_cli_rejects_unknown_strategy(
 ) -> None:
     with pytest.raises(SystemExit):
         main(["run", "--strategy", "yolo"], lambda: ctx_for(ledger, broker, clock, ""))
+
+
+# ---------- momentum runner ----------
+
+
+def _momentum_market(broker: FakeBroker, clock: Clock) -> None:
+    """11:00 ET with rising AAPL and MSFT (MSFT stronger) and flat others."""
+    clock.now = datetime(2026, 12, 9, 16, 0, tzinfo=UTC)
+    open_at = broker.sessions[TODAY].open_at
+    for sym, closes in (("AAPL", rising()), ("MSFT", rising(start="400", step="1"))):
+        broker.intraday_bars[sym] = five_minute_bars(sym, open_at, closes)
+        last = D(closes[-1])
+        set_quote(broker, sym, str(last - D("0.01")), str(last + D("0.01")), clock.now)
+
+
+def test_momentum_runner_buys_the_strongest_through_the_pipeline(
+    ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
+) -> None:
+    _momentum_market(broker, clock)
+    arm(ledger, clock)
+    result = MomentumRunner().run_once(ledger, broker, clock=clock)
+    assert isinstance(result, PipelineResult)
+    assert result.outcome == "submitted", result.decision.checks
+    (received,) = ledger.of_type(AuditEventType.PROPOSAL_RECEIVED)
+    assert received.actor == MOMENTUM
+    assert received.payload["symbol"] == "MSFT"
+
+
+def test_momentum_runner_pauses_only_the_rejected_symbol(
+    ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
+) -> None:
+    _momentum_market(broker, clock)
+    arm(ledger, clock)
+    msft = broker.quotes["MSFT"]
+    broker.quotes["MSFT"] = msft.model_copy(update={"previous_close": D("300")})  # band reject
+    runner = MomentumRunner()
+    first = runner.run_once(ledger, broker, clock=clock)
+    assert isinstance(first, PipelineResult)
+    assert first.outcome == "rejected"
+    tick(clock, broker, 61)
+    arm(ledger, clock)
+    second = runner.run_once(ledger, broker, clock=clock)
+    assert isinstance(second, PipelineResult)
+    assert second.outcome == "submitted"
+    assert second.decision.proposal_id != first.decision.proposal_id
+    assert [o.symbol for o in broker.get_broker_snapshot().orders] == ["AAPL"]
+
+
+def test_momentum_runner_survives_one_missing_quote(
+    ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
+) -> None:
+    _momentum_market(broker, clock)
+    arm(ledger, clock)
+    broker.fail_next["get_quote"] = BrokerUnavailable("timeout")  # first symbol read: AAPL
+    result = MomentumRunner().run_once(ledger, broker, clock=clock)
+    assert isinstance(result, PipelineResult)
+    assert result.outcome == "submitted"
+
+
+def test_momentum_runner_holds_when_market_closed(
+    ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
+) -> None:
+    arm(ledger, clock)
+    broker.sessions.clear()
+    assert MomentumRunner().run_once(ledger, broker, clock=clock) == "hold"
+
+
+def test_cli_offers_both_strategies(
+    ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
+) -> None:
+    _momentum_market(broker, clock)
+    ctx = ctx_for(ledger, broker, clock, "yes\n")
+    code = main(["run", "--strategy", "momentum", "--ask-to-arm", "--iterations", "1"], lambda: ctx)
+    assert code == 0
+    assert "proposal SUBMITTED" in ctx.out.getvalue()  # type: ignore[attr-defined]

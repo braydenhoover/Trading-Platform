@@ -366,6 +366,84 @@ def test_daily_bars_fail_closed(server: Server, mutate: Callable[[Any], None]) -
         make(server).get_daily_bars("SPY", start=BARS_START, end=BARS_END)
 
 
+# ---------- intraday bars ----------
+
+I_START = datetime(2026, 12, 9, 14, 30, tzinfo=UTC)
+I_END = datetime(2026, 12, 9, 15, 0, 0, 900000, tzinfo=UTC)
+
+
+def intraday_body() -> dict[str, Any]:
+    return {
+        "bars": [
+            {
+                "c": 600.1,
+                "h": 600.2,
+                "l": 599.9,
+                "n": 10,
+                "o": 600.0,
+                "t": "2026-12-09T14:30:00Z",
+                "v": 1000,
+                "vw": 600.05,
+            },
+            {
+                "c": 600.3,
+                "h": 600.4,
+                "l": 600.0,
+                "n": 12,
+                "o": 600.1,
+                "t": "2026-12-09T14:35:00Z",
+                "v": 1200,
+                "vw": 600.2,
+            },
+        ],
+        "next_page_token": None,
+        "symbol": "SPY",
+    }
+
+
+def test_intraday_bars_request_and_decimals(server: Server) -> None:
+    server.on("GET", BARS_PATH, body=intraday_body())
+    bars = make(server).get_intraday_bars("SPY", minutes=5, start=I_START, end=I_END)
+    assert [(b.stamped_at, b.close) for b in bars] == [
+        (I_START, Decimal("600.1")),
+        (I_START + timedelta(minutes=5), Decimal("600.3")),
+    ]
+    params = server.requests[0].url.params
+    assert (params["timeframe"], params["start"], params["end"], params["feed"]) == (
+        "5Min",
+        "2026-12-09T14:30:00Z",
+        "2026-12-09T15:00:00Z",
+        "iex",
+    )
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda b: b.update({"next_page_token": "more"}),
+        lambda b: b["bars"].reverse(),
+        lambda b: b["bars"][0].update({"t": "2026-12-09T14:00:00Z"}),  # before start
+        lambda b: b["bars"][0].update({"c": -1}),
+        lambda b: b.update({"symbol": "QQQ"}),
+    ],
+)
+def test_intraday_bars_fail_closed(server: Server, mutate: Callable[[Any], None]) -> None:
+    body = intraday_body()
+    mutate(body)
+    server.on("GET", BARS_PATH, body=body)
+    with pytest.raises(BrokerDataError):
+        make(server).get_intraday_bars("SPY", minutes=5, start=I_START, end=I_END)
+
+
+@pytest.mark.parametrize("minutes", [0, 60])
+def test_intraday_bars_reject_bad_arguments(server: Server, minutes: int) -> None:
+    with pytest.raises(BrokerDataError):
+        make(server).get_intraday_bars("SPY", minutes=minutes, start=I_START, end=I_END)
+    with pytest.raises(BrokerDataError):
+        make(server).get_intraday_bars("SPY", minutes=5, start=I_END, end=I_START)
+    assert server.requests == []
+
+
 def test_decimal_parsing_keeps_every_digit(server: Server) -> None:
     # 0.1 as a float would be 0.1000000000000000055511151231257827...
     raw = json.dumps(fixture("snapshot_aapl.json")).replace("172.51", "172.1000000000000001")

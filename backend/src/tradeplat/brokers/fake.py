@@ -17,6 +17,7 @@ from tradeplat.domain.market import (
     AccountSnapshot,
     BrokerSnapshot,
     DailyBar,
+    IntradayBar,
     MarketSession,
     OrderActivity,
     Quote,
@@ -74,6 +75,7 @@ class FakeBroker:
         self.quotes: dict[str, Quote] = {}
         self.sessions: dict[date, MarketSession] = {}
         self.daily_bars: dict[str, list[DailyBar]] = {}
+        self.intraday_bars: dict[str, list[IntradayBar]] = {}
         self._orders: dict[str, _Order] = {}
         self._next_id = 0
         # Failure injection: the next call to the named method raises this error.
@@ -136,6 +138,13 @@ class FakeBroker:
         self._maybe_fail("get_daily_bars")
         bars = sorted(self.daily_bars.get(symbol, []), key=lambda b: b.session_date)
         return tuple(b for b in bars if start <= b.session_date <= end)
+
+    def get_intraday_bars(
+        self, symbol: str, *, minutes: int, start: datetime, end: datetime
+    ) -> tuple[IntradayBar, ...]:
+        self._maybe_fail("get_intraday_bars")
+        bars = sorted(self.intraday_bars.get(symbol, []), key=lambda b: b.stamped_at)
+        return tuple(b for b in bars if start <= b.stamped_at <= end)
 
     def get_session(self, day: date) -> MarketSession | None:
         self._maybe_fail("get_session")
