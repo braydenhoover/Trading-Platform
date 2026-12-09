@@ -25,7 +25,14 @@ Domain types (Phase 1), in order:
 3. `OrderRequest`: what a broker adapter may submit. Only built via `OrderRequest.from_approved(proposal, decision)`. `client_order_id` is the proposal id, so retries are idempotent at the broker.
 4. `OrderUpdate`, `Fill`, `Position`: what the broker reports. `OrderStatus` is broker-neutral; adapters map onto it (Phase 3).
 
-Wiring (adapters, pipeline) lands in Phases 3–4.
+## Execution (Phase 4)
+All platform state is read back from the audit trail (D-041); there is no mutable state table. `tradeplat.execution.ledger` gives fixed per-namespace "streams" for kill switch, reconciliation, equity marks and round trips; order events use the proposal id. One Postgres advisory lock serialises the steps below.
+
+- **Pipeline** (`pipeline.handle_proposal`): audit `proposal.received` → read account, positions/orders, quote and today's session from the broker (a failed read is a missing input) and risk state from the ledger → `assess()` → audit `risk.decided` → set the kill switch if `kill_switch_reasons` is non-empty (D-029) → if approved, submit once; on error look the order up by `client_order_id` → audit `order.submitted` or `order.submit_failed`. Three consecutive failures set the switch.
+- **Risk state** (`state.build_risk_state`): kill switch; last reconciliation (voided by a later mismatch); start-of-day, start-of-week and peak equity from `equity.marked`; submit-failure and losing-round-trip counts since the last operator clear (D-044).
+- **Reconciliation** (`reconcile.reconcile`): broker snapshot, account and every tracked order vs the last pass plus orders sent since. Unknown orders, vanished orders, decreasing fills, short positions or a position change not explained by our fills are a mismatch (after one retry) → audit + kill switch. A pass records order updates, closed round trips (average-cost realised P&L), today's equity mark and the new baseline (D-047).
+- **Kill switch** (`kill_switch`): default set; set audits first, then cancels open orders; operator-only clear after a fresh pass (D-042).
+- **Operator CLI and worker** (`tradeplat.ops`): shell-only, no HTTP surface (D-048).
 
 ## Risk engine
 `tradeplat.risk.assess(proposal, inputs, now=...)` returns a `RiskAssessment`: a `RiskDecision` plus `kill_switch_reasons`.

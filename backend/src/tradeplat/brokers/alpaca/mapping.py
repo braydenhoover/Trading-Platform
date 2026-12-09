@@ -88,6 +88,8 @@ def parse_account(obj: Mapping[str, Any], *, as_of: datetime) -> AccountSnapshot
             # non-marginable buying power is the conservative stand-in (D-036).
             settled_cash=min(cash, non_marginable),
             long_market_value=_dec(_get(obj, "long_market_value"), "long_market_value"),
+            # "Equity as of previous trading day at 16:00:00 ET" (D-046, verify in P3-6).
+            previous_close_equity=_dec(_get(obj, "last_equity"), "last_equity"),
             as_of=as_of,
         ),
         "account",

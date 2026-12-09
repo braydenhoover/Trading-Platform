@@ -11,6 +11,7 @@ from tradeplat.brokers.fake import FakeBroker
 from tradeplat.domain import AuditEvent, AuditEventType, MarketSession, OrderProposal, Quote, Side
 from tradeplat.execution.kill_switch import clear_kill_switch, set_kill_switch
 from tradeplat.execution.ledger import Ledger
+from tradeplat.execution.reconcile import ReconciliationState
 from tradeplat.execution.records import EquityMark
 
 D = Decimal
@@ -67,13 +68,14 @@ def mark_equity(ledger: Ledger, day: date, equity: str, at: datetime) -> None:
 
 
 def pass_reconciliation(ledger: Ledger, at: datetime) -> None:
+    """A passing reconciliation that saw an empty account."""
     ledger.append(
-        AuditEvent(
+        AuditEvent.of(
             event_type=AuditEventType.RECONCILIATION_PASSED,
             actor="reconciler",
             correlation_id=ledger.streams.reconciliation,
             occurred_at=at,
-            payload={},
+            subject=ReconciliationState(positions={}, orders={}, baseline=True, broker_as_of=at),
         )
     )
 

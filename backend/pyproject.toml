@@ -90,9 +90,10 @@ root_packages = ["tradeplat"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Order path (domain, risk, execution, brokers, audit) never imports AI code"
+name = "Order path (domain, risk, execution, brokers, audit, ops) never imports AI code"
 type = "forbidden"
 source_modules = [
+    "tradeplat.ops",
     "tradeplat.domain",
     "tradeplat.risk",
     "tradeplat.execution",

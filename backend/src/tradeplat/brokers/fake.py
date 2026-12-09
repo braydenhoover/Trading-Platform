@@ -67,6 +67,8 @@ class FakeBroker:
     def __init__(self, *, clock: Callable[[], datetime], cash: Decimal) -> None:
         self._clock = clock
         self.cash = cash
+        # Equity at the previous close, as Alpaca's ``last_equity`` reports it.
+        self.previous_close_equity: Decimal | None = cash
         self.positions: dict[str, tuple[Decimal, Decimal]] = {}  # symbol -> (qty, avg price)
         self.quotes: dict[str, Quote] = {}
         self.sessions: dict[date, MarketSession] = {}
@@ -101,6 +103,7 @@ class FakeBroker:
             equity=self.cash + long_value,
             settled_cash=self.cash,
             long_market_value=long_value,
+            previous_close_equity=self.previous_close_equity,
             as_of=self._clock(),
         )
 

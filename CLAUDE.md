@@ -39,9 +39,9 @@ Design rules:
 0. Skeleton and guardrails
 1. Domain model and audit store
 2. Risk engine
-3. Broker adapter interface, fake broker, Alpaca paper adapter ← current
+3. Broker adapter interface, fake broker, Alpaca paper adapter
 4. Execution pipeline, reconciliation, kill switch
-5. End-to-end paper run (at least 5 market days)
+5. End-to-end paper run (at least 5 market days) ← current (needs paper keys)
 
 ## Tooling
 Python 3.12 with `uv`; FastAPI; Pydantic v2 and `pydantic-settings`; SQLAlchemy 2.0 Core (not ORM) with Alembic; `structlog`; pytest, ruff, mypy (strict on `risk/` and `execution/`), import-linter; gitleaks via pre-commit; GitHub Actions CI. Postgres uses the TimescaleDB image, with two roles: `owner` (migrations) and `app` (runtime).

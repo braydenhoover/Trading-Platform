@@ -26,10 +26,37 @@ Never run `alembic downgrade` below `0002` on a database you care about: it drop
 Jobs: secret scan, lint/types/import boundary, tests (with Postgres), compose smoke test.
 
 ## Kill switch
-_TBD (Phase 4)._
+Commands run on the host, inside the backend environment, with the paper keys and `DATABASE_URL` in the environment (never on the command line). There is no HTTP endpoint for any of these on purpose.
+
+```
+uv run python -m tradeplat.ops kill-switch status
+uv run python -m tradeplat.ops kill-switch set --reason "why"
+uv run python -m tradeplat.ops kill-switch clear --reason "why it is safe"
+```
+
+- The switch is **set** when there is no record, and the worker sets it again every time it starts (`actor=worker`, `reason=startup`).
+- Setting it cancels all open orders. It never closes positions; flattening is your call (do it in the Alpaca paper dashboard, then reconcile).
+- Clearing is refused unless a reconciliation has passed *after* the switch was set and within the last 5 minutes. Run `reconcile` first.
+- Other setters: `reconciler` (mismatch), `risk_engine` (daily, weekly, drawdown or losing-streak limit), `execution` (3 consecutive submit failures). `kill-switch status` shows who set it and why.
+- Clearing resets the submit-failure and losing-round-trip counters. A drawdown trip needs your review before clearing (RISK_POLICY).
+
+## Worker and proposals
+```
+uv run python -m tradeplat.ops run            # sets the switch, then reconciles every 60 s
+uv run python -m tradeplat.ops reconcile      # one run; exit 0 only if it passed
+uv run python -m tradeplat.ops propose --symbol AAPL --side buy --qty 10 --limit 187.25
+```
+Arming for the day: start the worker, wait for a passing reconciliation (it also records today's equity mark), then `kill-switch clear`. Every proposal goes through the risk engine; failed checks are printed.
 
 ## Reconciliation mismatch
-_TBD (Phase 4)._
+A mismatch is audited as `reconciliation.mismatch` with the list of issues and sets the switch. Typical causes: an order placed outside the platform (for example in the Alpaca dashboard), a position changed by hand, or a fill the platform did not see.
+
+1. `kill-switch status` and read the issues (`reconcile` prints them too).
+2. Compare with the Alpaca paper dashboard. Cancel unknown orders there if needed.
+3. When you understand the difference, accept the broker's state as the new baseline: `reconcile --rebaseline` (audited as `operator`).
+4. `reconcile` again to confirm a normal pass, then `kill-switch clear --reason "..."`.
+
+A broker outage is not a mismatch: the run reports `unavailable` and the risk engine rejects new orders once the last pass is more than 5 minutes old.
 
 ## Incident response
 _TBD._
