@@ -39,6 +39,16 @@ Phase 2 exit: CI green; every RISK_POLICY rule has a check and a boundary test.
 
 Phase 3 exit: CI green; the adapter passes against recorded paper fixtures (P3-6).
 
+## Phase 4: Execution pipeline, reconciliation, kill switch
+- [x] **P4-1 Ledger.** Platform state is derived from the audit trail (no second, mutable store). Fixed streams per namespace; Postgres and in-memory implementations; a re-entrant Postgres advisory lock serialises submission, reconciliation and kill-switch changes. Migration 0003 indexes `event_type`. Tests: Postgres and in-memory agree; the lock excludes other sessions.
+- [x] **P4-2 Kill switch.** Set by default when no record exists; set is audited before open orders are cancelled; positions are never touched; clear is operator-only, needs a reason and a passing reconciliation that is newer than the set and at most 5 minutes old. Tests: each refusal; cancel failure still leaves it set.
+- [ ] **P4-3 Execution pipeline.** Proposal → risk inputs from the broker and ledger → `assess()` → audit → submit. Kill-switch reasons set the switch (D-029). Unknown submit outcomes are looked up by `client_order_id`. Three consecutive submit failures set the switch.
+- [ ] **P4-4 Reconciliation.** Broker vs our record of orders and fills; any mismatch sets the switch. Records order updates, start-of-day equity marks and closed round trips (for the loss limits).
+- [ ] **P4-5 Operator CLI and worker.** `kill-switch status|set|clear`, `reconcile`, `propose`, and a worker that sets the switch at startup and reconciles every minute.
+- [ ] **P4-6 Docs.**
+
+Phase 4 exit: CI green; an end-to-end test drives proposal → risk → fake broker → fill → reconciliation, and every kill-switch trigger in RISK_POLICY has a test.
+
 ## Owner to-dos
 - [x] Approve the recommended RISK_POLICY limits before Phase 2. (PR #9)
 - [ ] Confirm employer approval before any live trading (post-M1).
