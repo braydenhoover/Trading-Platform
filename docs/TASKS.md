@@ -21,5 +21,5 @@ Phase 0 exit: `docker compose up` gives a ready API, CI is green, and the four g
 Phase 1 exit: CI green; the audit guard tests (append-only for app and owner) and the domain guard tests (no floats, fail-closed approval) pass.
 
 ## Owner to-dos
-- [ ] Approve the recommended RISK_POLICY limits (PR) before Phase 2.
+- [x] Approve the recommended RISK_POLICY limits before Phase 2. (PR #9)
 - [ ] Confirm employer approval before any live trading (post-M1).

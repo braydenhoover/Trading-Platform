@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased: Risk policy
-- Recommended conservative paper-trading limits in RISK_POLICY (pending owner approval).
+- Recommended conservative paper-trading limits in RISK_POLICY, approved by the owner.
 
 ## Milestone 1, Phase 1
 - P1-1: pure `tradeplat.domain` model (proposal, risk decision, order request, order update, fill, position), Decimal only.

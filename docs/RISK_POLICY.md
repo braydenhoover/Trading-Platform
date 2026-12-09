@@ -1,6 +1,6 @@
 # Risk Policy
 
-> Status: **Recommended defaults, pending owner approval.** These are conservative starting values for Milestone 1 paper trading, drafted by Claude at the owner's request. They bind the risk engine once this PR is merged. Until they are merged, the risk engine must reject everything (fail closed).
+> Status: **Approved by the owner 2026-12-09.** Conservative starting values for Milestone 1 paper trading, drafted by Claude at the owner's request. They bind the risk engine (Phase 2). Until the engine implements a check, it must reject (fail closed).
 
 Every value below is a **recommended default (RD)** with the reason for it. Loosening any of them is an owner decision (see Change control).
 
