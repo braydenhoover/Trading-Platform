@@ -1,0 +1,94 @@
+"""Risk limits: the versioned config for the risk engine (RISK_POLICY, D-026).
+
+These values are the owner-approved paper-trading defaults in docs/RISK_POLICY.md.
+They are code, not runtime settings: they change only by a reviewed PR, and
+loosening any of them needs the owner's explicit approval on that PR.
+``tests/test_risk_limits.py`` pins every value so a change shows up as a failing test.
+"""
+
+from __future__ import annotations
+
+from datetime import time, timedelta
+from decimal import Decimal
+
+from pydantic import Field
+
+from tradeplat.domain.types import DomainModel, PositiveDecimal, Symbol
+
+
+class RiskLimits(DomainModel):
+    # Instrument universe
+    allowlist: frozenset[Symbol]
+    min_reference_price: PositiveDecimal
+
+    # Position and exposure
+    max_position_pct_equity: PositiveDecimal
+    max_position_notional: PositiveDecimal
+    max_gross_exposure_pct_equity: PositiveDecimal
+    max_open_positions: int = Field(gt=0)
+
+    # Orders
+    max_order_pct_equity: PositiveDecimal
+    max_order_notional: PositiveDecimal
+    max_shares_per_order: PositiveDecimal
+    price_collar_pct: PositiveDecimal
+    previous_close_band_pct: PositiveDecimal
+    earliest_entry_et: time
+    latest_entry_et: time
+    session_open_buffer: timedelta
+    session_close_buffer: timedelta
+    max_orders_per_day: int = Field(gt=0)
+    max_orders_per_symbol_per_day: int = Field(gt=0)
+    max_open_orders: int = Field(gt=0)
+    duplicate_window: timedelta
+
+    # Loss limits (each sets the kill switch)
+    daily_loss_pct: PositiveDecimal
+    weekly_loss_pct: PositiveDecimal
+    max_drawdown_pct: PositiveDecimal
+    max_consecutive_losing_round_trips: int = Field(gt=0)
+    max_consecutive_submit_failures: int = Field(gt=0)
+
+    # Data freshness
+    max_quote_age: timedelta
+    max_account_age: timedelta
+    max_positions_age: timedelta
+    max_reconciliation_age: timedelta
+    # Tolerance for an input stamped slightly in the future (clock skew).
+    # Anything further ahead is treated as bad data and rejected.
+    max_clock_skew: timedelta
+
+
+PAPER_LIMITS = RiskLimits(
+    allowlist=frozenset(
+        {"SPY", "QQQ", "IWM", "DIA", "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META"}
+    ),
+    min_reference_price=Decimal("5.00"),
+    max_position_pct_equity=Decimal("0.10"),
+    max_position_notional=Decimal("10000"),
+    max_gross_exposure_pct_equity=Decimal("0.50"),
+    max_open_positions=8,
+    max_order_pct_equity=Decimal("0.02"),
+    max_order_notional=Decimal("2000"),
+    max_shares_per_order=Decimal("500"),
+    price_collar_pct=Decimal("0.01"),
+    previous_close_band_pct=Decimal("0.10"),
+    earliest_entry_et=time(9, 35),
+    latest_entry_et=time(15, 55),
+    session_open_buffer=timedelta(minutes=5),
+    session_close_buffer=timedelta(minutes=5),
+    max_orders_per_day=20,
+    max_orders_per_symbol_per_day=4,
+    max_open_orders=5,
+    duplicate_window=timedelta(seconds=60),
+    daily_loss_pct=Decimal("0.02"),
+    weekly_loss_pct=Decimal("0.05"),
+    max_drawdown_pct=Decimal("0.10"),
+    max_consecutive_losing_round_trips=5,
+    max_consecutive_submit_failures=3,
+    max_quote_age=timedelta(seconds=5),
+    max_account_age=timedelta(seconds=60),
+    max_positions_age=timedelta(seconds=60),
+    max_reconciliation_age=timedelta(minutes=5),
+    max_clock_skew=timedelta(seconds=2),
+)

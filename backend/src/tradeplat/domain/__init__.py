@@ -1,6 +1,13 @@
 """Pure domain model for the order path. No I/O, no clock reads, Decimal only."""
 
 from tradeplat.domain.audit import AuditEvent, AuditEventType, AuditRecord
+from tradeplat.domain.market import (
+    AccountSnapshot,
+    BrokerSnapshot,
+    MarketSession,
+    OrderActivity,
+    Quote,
+)
 from tradeplat.domain.orders import (
     CheckResult,
     Fill,
@@ -14,16 +21,21 @@ from tradeplat.domain.orders import (
 from tradeplat.domain.types import Side
 
 __all__ = [
+    "AccountSnapshot",
     "AuditEvent",
     "AuditEventType",
     "AuditRecord",
+    "BrokerSnapshot",
     "CheckResult",
     "Fill",
+    "MarketSession",
+    "OrderActivity",
     "OrderProposal",
     "OrderRequest",
     "OrderStatus",
     "OrderUpdate",
     "Position",
+    "Quote",
     "RiskDecision",
     "Side",
 ]

@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: Phase 1 (domain model and audit store). Expanded as Milestone 1 phases land.
+> Status: Phase 2 (risk engine). Expanded as Milestone 1 phases land.
 
 ## Overview
 Proposal → deterministic risk engine → broker adapter → broker, with every step written to an append-only audit trail. The broker is the source of truth.
@@ -12,7 +12,7 @@ Proposal → deterministic risk engine → broker adapter → broker, with every
 - `tradeplat.api`: FastAPI; `/healthz`, `/readyz`.
 - `tradeplat.domain`: pure value types for the order path (Phase 1). Frozen Pydantic models, `Decimal` only (floats rejected, not converted), UTC-aware timestamps.
 - `tradeplat.audit`: append-only audit store, SQLAlchemy Core (Phase 1).
-- `tradeplat.risk`: pure risk engine (Phase 2).
+- `tradeplat.risk`: pure, fail-closed risk engine (Phase 2). See "Risk engine" below.
 - `tradeplat.execution`: pipeline, reconciliation, kill switch (Phase 4).
 - `tradeplat.brokers`: adapter interface, fake broker, Alpaca paper adapter (Phase 3).
 - `tradeplat.ai`: reserved for M2, empty.
@@ -25,7 +25,18 @@ Domain types (Phase 1), in order:
 3. `OrderRequest`: what a broker adapter may submit. Only built via `OrderRequest.from_approved(proposal, decision)`. `client_order_id` is the proposal id, so retries are idempotent at the broker.
 4. `OrderUpdate`, `Fill`, `Position`: what the broker reports. `OrderStatus` is broker-neutral; adapters map onto it (Phase 3).
 
-Wiring (risk engine, adapters, pipeline) lands in Phases 2–4.
+Wiring (adapters, pipeline) lands in Phases 3–4.
+
+## Risk engine
+`tradeplat.risk.assess(proposal, inputs, now=...)` returns a `RiskAssessment`: a `RiskDecision` plus `kill_switch_reasons`.
+
+- **Inputs** (`RiskInputs`, all optional): `AccountSnapshot` (equity, settled cash, long market value), `BrokerSnapshot` (positions plus every order submitted today or still open), `Quote` (bid, ask, previous close), `MarketSession` (today's open and close), `RiskState` (kill switch, last passing reconciliation, start-of-day/week and peak equity, losing streak, submit-failure count). Each snapshot carries `as_of`. Snapshot types live in `tradeplat.domain.market`; broker adapters build them in Phase 3.
+- **Pure:** no I/O, no clock reads; the caller passes `now`. A source scan test forbids clock, file, env and randomness calls inside `tradeplat.risk`.
+- **Fails closed:** a missing input, a stale input, an input stamped more than 2 s in the future, a quote for the wrong symbol, or an exception inside a check is a failed check.
+- **Every check runs** (30 of them, listed in `CHECKS`), so the `risk.decided` audit event shows every reason, not just the first.
+- **Kill switch:** the engine never changes state. Loss limits, the losing streak and submit failures fail their check *and* appear in `kill_switch_reasons`; the execution layer (Phase 4) sets the switch and audits it. Missing input rejects but does not trip the switch.
+- **Limits** are `tradeplat.risk.limits.PAPER_LIMITS`, versioned code pinned value-by-value by `tests/test_risk_limits.py` against RISK_POLICY.
+- **Time:** trading-day boundaries and the 09:35–15:55 window use America/New_York (`tzdata` is a dependency so containers do not rely on OS zone files). The window is the intersection of that wall-clock window and the broker calendar's open + 5 min to close − 5 min, so an early close ends entries at 12:55 and a wrong calendar cannot widen the window.
 
 ## Audit trail
 Table `trading.audit_event`: `id` (identity, total order), `event_id` (uuid, unique), `occurred_at`, `recorded_at` (DB clock), `event_type`, `actor`, `correlation_id` (the proposal id on the order path), `payload` (jsonb object).
