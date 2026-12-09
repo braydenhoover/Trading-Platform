@@ -49,15 +49,22 @@ uv run python -m tradeplat.ops propose --symbol AAPL --side buy --qty 10 --limit
 Arming for the day: start the worker, wait for a passing reconciliation (it also records today's equity mark), then `kill-switch clear`. Every proposal goes through the risk engine; failed checks are printed.
 
 ## Daily paper run (Phase 5)
-Run on your Mac during market hours. Docker Desktop must be open. One line at a time in Terminal:
+One time, save the paper keys in the macOS Keychain (D-052). Each value is asked twice and nothing is shown:
 
 ```sh
 cd ~/Trading-Platform
 git pull
-read -s "APCA_API_KEY_ID?Key ID: " && export APCA_API_KEY_ID
-read -s "APCA_API_SECRET_KEY?Secret: " && export APCA_API_SECRET_KEY
+./scripts/paper-trade.sh --save-keys
+```
+
+Each market day, open Docker Desktop, then in Terminal:
+
+```sh
+cd ~/Trading-Platform
 ./scripts/paper-trade.sh
 ```
+
+- Keys set in the environment (`APCA_`/`ALPACA_` names) take precedence over the Keychain. To replace saved keys, run `--save-keys` again. To remove them, delete the two "tradeplat" items in Keychain Access.
 
 - The first run creates random local database passwords in `.env` (git-ignored). Do not delete it: the database was created with those passwords.
 - The worker starts with trading off, reconciles, then asks you to type `yes`. Until you do, nothing trades.

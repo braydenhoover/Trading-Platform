@@ -11,6 +11,7 @@
 - Credentials come from the environment or secret storage only. The app never reads `.env`.
 - `.env.example` lists variable names only.
 - Settings hold credentials as `SecretStr`.
+- On the owner's Mac, the Alpaca **paper** keys may be stored in the macOS login Keychain (service `tradeplat-alpaca-paper`, accounts `key_id` and `secret_key`), saved once with `scripts/paper-trade.sh --save-keys`. `security` prompts for each value, so a key never appears on a command line, in shell history, in a file or in the repo. At start the script reads them from the Keychain into the worker's environment only; environment variables, if set, take precedence. Approved by the owner 2026-12-09 (D-052). Paper keys only: live keys are out of scope for M1.
 
 ## Secret scanning
 - gitleaks pre-commit hook; guard test plants fake keys and asserts they are blocked.

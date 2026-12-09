@@ -1,12 +1,13 @@
 #!/bin/bash
 # Start the paper-trading worker with the SPY starter strategy. PAPER ONLY.
 #
-#   ./scripts/paper-trade.sh
+#   ./scripts/paper-trade.sh              run the worker
+#   ./scripts/paper-trade.sh --save-keys  one time: save your Alpaca PAPER keys
+#                                         in the macOS Keychain (D-052)
 #
-# Before running, put your Alpaca PAPER keys in this Terminal window (one line
-# at a time; nothing is shown while you type):
-#   read -s "APCA_API_KEY_ID?Key ID: " && export APCA_API_KEY_ID
-#   read -s "APCA_API_SECRET_KEY?Secret: " && export APCA_API_SECRET_KEY
+# Keys are taken from the environment if set (APCA_ or ALPACA_ names), otherwise
+# from the login Keychain on macOS. They are never written to disk by this
+# script, never printed and never passed on a command line.
 #
 # What it does: starts the local database (Docker), applies migrations, then
 # runs the worker. The worker starts with trading OFF, checks your account
@@ -16,12 +17,42 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# Alpaca's own variable names are accepted. Keys stay in this shell's memory only.
-export ALPACA_API_KEY_ID="${ALPACA_API_KEY_ID:-${APCA_API_KEY_ID:-}}"
-export ALPACA_API_SECRET_KEY="${ALPACA_API_SECRET_KEY:-${APCA_API_SECRET_KEY:-}}"
+# Keychain item names (service; the account tells the two apart).
+KEYCHAIN_SERVICE="tradeplat-alpaca-paper"
+
+if [ "${1:-}" = "--save-keys" ]; then
+  if ! command -v security >/dev/null 2>&1; then
+    echo "The macOS Keychain is not available on this computer."
+    exit 2
+  fi
+  echo "Saving your Alpaca PAPER keys in the macOS Keychain."
+  echo "Nothing is shown while you type or paste. Each one is asked twice."
+  echo
+  echo "1 of 2: paste your paper Key ID, press Enter, then paste it again."
+  # -w last with no value makes security prompt for it, so it never appears on a
+  # command line or in shell history. -U replaces an earlier saved value.
+  security add-generic-password -U -s "$KEYCHAIN_SERVICE" -a key_id -l "Alpaca paper Key ID (tradeplat)" -w
+  echo "2 of 2: paste your paper Secret Key, press Enter, then paste it again."
+  security add-generic-password -U -s "$KEYCHAIN_SERVICE" -a secret_key -l "Alpaca paper Secret Key (tradeplat)" -w
+  echo
+  echo "Saved. From now on just run: ./scripts/paper-trade.sh"
+  exit 0
+fi
+
+keychain_read() {
+  command -v security >/dev/null 2>&1 || return 0
+  security find-generic-password -s "$KEYCHAIN_SERVICE" -a "$1" -w 2>/dev/null || true
+}
+
+# Environment first (Alpaca's own names accepted), then the Keychain.
+ALPACA_API_KEY_ID="${ALPACA_API_KEY_ID:-${APCA_API_KEY_ID:-}}"
+ALPACA_API_SECRET_KEY="${ALPACA_API_SECRET_KEY:-${APCA_API_SECRET_KEY:-}}"
+if [ -z "$ALPACA_API_KEY_ID" ]; then ALPACA_API_KEY_ID="$(keychain_read key_id)"; fi
+if [ -z "$ALPACA_API_SECRET_KEY" ]; then ALPACA_API_SECRET_KEY="$(keychain_read secret_key)"; fi
+export ALPACA_API_KEY_ID ALPACA_API_SECRET_KEY
 if [ -z "$ALPACA_API_KEY_ID" ] || [ -z "$ALPACA_API_SECRET_KEY" ]; then
-  echo "Your Alpaca paper keys are not set in this Terminal window."
-  echo "Run the two 'read -s' lines first (see the top of this script), then try again."
+  echo "Your Alpaca paper keys were not found."
+  echo "Save them once with: ./scripts/paper-trade.sh --save-keys"
   exit 2
 fi
 
