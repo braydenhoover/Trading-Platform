@@ -16,6 +16,7 @@ from tradeplat.execution.ledger import InMemoryLedger
 from tradeplat.execution.pipeline import handle_proposal
 from tradeplat.execution.reconcile import reconcile
 from tradeplat.execution.state import build_risk_state
+from tradeplat.risk.limits import PAPER_LIMITS
 
 D = Decimal
 
@@ -251,19 +252,22 @@ def test_round_trips_are_recorded_with_realised_pnl(
     assert build_risk_state(ledger, now=clock.now).consecutive_losing_round_trips == 1
 
 
-def test_five_losing_round_trips_trip_the_kill_switch(
+def test_losing_streak_limit_trips_the_kill_switch(
     ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
 ) -> None:
-    # Rotate symbols: buys are capped at 4 per symbol per day.
-    for symbol in ("AAPL", "MSFT", "SPY", "QQQ", "IWM"):
+    n = PAPER_LIMITS.max_consecutive_losing_round_trips
+    # Rotate symbols so no per-symbol buy cap gets in the way.
+    symbols = sorted(PAPER_LIMITS.allowlist)[:n]
+    assert len(symbols) == n
+    for symbol in symbols:
         set_quote(broker, symbol, "99.95", "100.05", clock.now)
-    for symbol in ("AAPL", "MSFT", "SPY", "QQQ", "IWM"):
+    for symbol in symbols:
         buy = _buy(ledger, broker, clock, qty="1", price="100", symbol=symbol)
         broker.fill(buy, D("1"), D("100"))
         sell = _sell(ledger, broker, clock, "1", "100", symbol=symbol)
         broker.fill(sell, D("1"), D("99.90"))
     reconcile(ledger, broker, clock=clock)
-    assert build_risk_state(ledger, now=clock.now).consecutive_losing_round_trips == 5
+    assert build_risk_state(ledger, now=clock.now).consecutive_losing_round_trips == n
     tick(clock, broker, 61)
     result = handle_proposal(ledger, broker, proposal(clock, qty="1", price="100"), clock=clock)
     assert result.outcome == "rejected"

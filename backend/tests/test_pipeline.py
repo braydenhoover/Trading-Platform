@@ -155,8 +155,8 @@ def test_loss_limit_sets_the_kill_switch_and_cancels_orders(
     arm(ledger, clock)
     resting = proposal(clock, price="187.00")
     assert handle_proposal(ledger, broker, resting, clock=clock).outcome == "submitted"
-    # Yesterday's close was far higher: today's equity is >2% below it.
-    mark_equity(ledger, TODAY, "103000", clock.now)
+    # Yesterday's close was far higher: today's equity is past the daily loss limit.
+    mark_equity(ledger, TODAY, "110000", clock.now)
     tick(clock, broker, 61)  # clear of the duplicate guard
     pass_reconciliation(ledger, clock.now)
     result = handle_proposal(ledger, broker, proposal(clock), clock=clock)

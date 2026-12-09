@@ -1,6 +1,6 @@
 # Risk Policy
 
-> Status: **Approved by the owner 2026-12-09.** Conservative starting values for Milestone 1 paper trading, drafted by Claude at the owner's request. They bind the risk engine (Phase 2). Until the engine implements a check, it must reject (fail closed).
+> Status: **Approved by the owner 2026-12-09.** Conservative starting values for Milestone 1 paper trading, drafted by Claude at the owner's request. **Loosened for the paper run (D-054), PROPOSED, pending the owner's approval of these exact numbers.** They bind the risk engine (Phase 2). Until the engine implements a check, it must reject (fail closed).
 
 Every value below is a **recommended default (RD)** with the reason for it. Loosening any of them is an owner decision (see Change control).
 
@@ -28,23 +28,23 @@ Every value below is a **recommended default (RD)** with the reason for it. Loos
 ## Position and exposure limits
 | Rule | Value | Reason |
 |---|---|---|
-| Max position per symbol | 10% of equity or $10,000 | One bad name cannot sink the account. |
-| Max gross exposure | 50% of equity | Half the account stays in cash during M1. |
-| Max open positions | 8 | Keeps reconciliation and review manageable. |
+| Max position per symbol | 20% of equity or $20,000 (was 10% / $10,000) | One bad name still cannot sink the account. |
+| Max gross exposure | 90% of equity (was 50%) | At least 10% stays in cash. Still no margin. |
+| Max open positions | 10 (was 8) | All ten allowlisted symbols at once. |
 | Margin | None. Buys must be covered by settled cash, not margin buying power. | Leverage multiplies losses; not needed to test the pipeline. |
 
 ## Order limits
 | Rule | Value | Reason |
 |---|---|---|
 | Order type / TIF | Limit, `day` only | From CLAUDE.md (D-004). |
-| Max order notional | Buys: 2% of equity or $2,000. Sells: exempt (see Sells that reduce a position). | Small steps; a bug costs little. |
-| Max shares per order | 500 | Backstop if a price input is wrong. |
+| Max order notional | Buys: 5% of equity or $5,000 (was 2% / $2,000). Sells: exempt (see Sells that reduce a position). | Bigger steps for the paper run; a bug still costs at most one order's worth. |
+| Max shares per order | 1,000 (was 500) | Backstop if a price input is wrong; sized for $5,000 orders. |
 | Price collar | Buy limit ≤ reference × 1.01; sell limit ≥ reference × 0.99 | Stops fat-finger prices that would fill far from the market. |
 | Minimum price sanity | Limit within ±10% of the previous close | Second backstop against a bad reference price. |
 | Trading window | 09:35–15:55 America/New_York on regular session days; no orders on early-close days after 12:55 | Skips the volatile open and close auctions. |
-| Max orders per day | 20 (all symbols) | Caps a runaway loop. |
-| Max orders per symbol per day | Buys: 4. Sells: exempt (see Sells that reduce a position). | Stops churn in one name. |
-| Max open (unfilled) orders | 5 | Bounds exposure that is not yet visible in positions. |
+| Max orders per day | 60 (all symbols; was 20) | Room for an active intraday strategy; still caps a runaway loop. |
+| Max orders per symbol per day | Buys: 8 (was 4). Sells: exempt (see Sells that reduce a position). | Stops churn in one name. |
+| Max open (unfilled) orders | 10 (was 5) | Bounds exposure that is not yet visible in positions. |
 | Duplicate guard | Reject same symbol and side within 60 seconds of a prior order | Catches double submissions and retries that are not idempotent. |
 | Opposite-side guard | Reject an order if an open order on the other side of the same symbol exists | Avoids self-crossing. |
 
@@ -58,10 +58,10 @@ All measured on broker-reported equity, realized plus unrealized.
 
 | Rule | Value | Action | Reason |
 |---|---|---|---|
-| Daily loss | 2% below start-of-day equity | Set kill switch | Stops a bad day early. |
-| Weekly loss | 5% below start-of-week equity | Set kill switch | Catches a slow bleed. |
-| Drawdown from peak | 10% below the highest end-of-day equity | Set kill switch; owner review required before clearing | Signals that a strategy is broken, not unlucky. |
-| Consecutive losing round trips | 5 | Set kill switch | Pattern-level circuit breaker. |
+| Daily loss | 4% below start-of-day equity (was 2%) | Set kill switch | Stops a bad day. |
+| Weekly loss | 8% below start-of-week equity (was 5%) | Set kill switch | Catches a slow bleed. |
+| Drawdown from peak | 15% below the highest end-of-day equity (was 10%) | Set kill switch; owner review required before clearing | Signals that a strategy is broken, not unlucky. |
+| Consecutive losing round trips | 8 (was 5) | Set kill switch | Pattern-level circuit breaker; an intraday strategy takes more small losses in a row. |
 
 ## Data freshness
 Any input older than its limit means reject (fail closed).
