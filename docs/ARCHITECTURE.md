@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: Phase 2 (risk engine). Expanded as Milestone 1 phases land.
+> Status: Phase 3 (broker adapters). Expanded as Milestone 1 phases land.
 
 ## Overview
 Proposal → deterministic risk engine → broker adapter → broker, with every step written to an append-only audit trail. The broker is the source of truth.
@@ -14,7 +14,7 @@ Proposal → deterministic risk engine → broker adapter → broker, with every
 - `tradeplat.audit`: append-only audit store, SQLAlchemy Core (Phase 1).
 - `tradeplat.risk`: pure, fail-closed risk engine (Phase 2). See "Risk engine" below.
 - `tradeplat.execution`: pipeline, reconciliation, kill switch (Phase 4).
-- `tradeplat.brokers`: adapter interface, fake broker, Alpaca paper adapter (Phase 3).
+- `tradeplat.brokers`: adapter interface, fake broker, Alpaca paper adapter (Phase 3). See "Broker adapters" below.
 - `tradeplat.ai`: reserved for M2, empty.
 
 ## Order path
@@ -38,7 +38,24 @@ Wiring (adapters, pipeline) lands in Phases 3–4.
 - **Limits** are `tradeplat.risk.limits.PAPER_LIMITS`, versioned code pinned value-by-value by `tests/test_risk_limits.py` against RISK_POLICY.
 - **Time:** trading-day boundaries and the 09:35–15:55 window use America/New_York (`tzdata` is a dependency so containers do not rely on OS zone files). The window is the intersection of that wall-clock window and the broker calendar's open + 5 min to close − 5 min, so an early close ends entries at 12:55 and a wrong calendar cannot widen the window.
 
-## Audit trail
+## Broker adapters
+`tradeplat.brokers.base.Broker` is the interface the pipeline (Phase 4) will use: `get_account`, `get_broker_snapshot` (positions plus every order submitted today in New York time and every open order), `get_quote`, `get_session`, `submit_order`, `get_order` (by `client_order_id`), `cancel_order`, `cancel_all_orders`. Each read returns the domain snapshot types the risk engine takes.
+
+Error contract:
+- `OrderRejected`: the broker refused the order (Alpaca 403 or 422).
+- Any other `BrokerError` from `submit_order` means the outcome is unknown. The caller looks the order up by `client_order_id` (the proposal id), which also makes retries safe. Even after `OrderRejected` the caller looks it up, because a duplicate `client_order_id` may surface as a refusal.
+- Reads raise `BrokerError` on any failure or unexpected value. The caller then passes "missing" to the risk engine, which rejects.
+
+`FakeBroker` (`tradeplat.brokers.fake`) is in-memory and deterministic, with fill simulation and failure injection, including "accepted but the response was lost".
+
+`AlpacaPaperBroker` (`tradeplat.brokers.alpaca`):
+- **Paper only.** The trading URL is the constant `https://paper-api.alpaca.markets`. There is no parameter to change it, and a test checks that the live API host appears nowhere in `tradeplat.brokers`. Market data comes from `https://data.alpaca.markets` (`feed=iex` by default).
+- **Credentials:** `SecretStr` from settings, unwrapped only into the `APCA-API-KEY-ID` / `APCA-API-SECRET-KEY` headers. Errors carry method, path, status and Alpaca's short message, never headers.
+- **Decimal only:** responses are parsed with `json.loads(..., parse_float=Decimal)`, because Market Data prices are JSON numbers.
+- **Fails closed** on a non-ACTIVE or blocked account, non-USD currency, non-equity positions or orders, non-limit or non-simple orders, notional orders, an order status we do not expect (`held`, `replaced`, `done_for_day`, ...), a crossed or zero quote, a full 500-order page, or any missing field.
+- Field mapping and unverified details: D-035 to D-038.
+
+
 Table `trading.audit_event`: `id` (identity, total order), `event_id` (uuid, unique), `occurred_at`, `recorded_at` (DB clock), `event_type`, `actor`, `correlation_id` (the proposal id on the order path), `payload` (jsonb object).
 
 - Every event is an `AuditEvent`; `AuditEvent.of(...)` stores a domain model as JSON with `Decimal` as strings, so it round-trips exactly. Floats anywhere in a payload are rejected.

@@ -29,6 +29,17 @@ Phase 1 exit: CI green; the audit guard tests (append-only for app and owner) an
 
 Phase 2 exit: CI green; every RISK_POLICY rule has a check and a boundary test.
 
+## Phase 3: Broker adapters
+- [x] **P3-1 Interface.** `Broker` protocol and error contract (`OrderRejected` vs unknown outcome).
+- [x] **P3-2 Fake broker.** In-memory, deterministic, fills and failure injection. Tests: idempotent `client_order_id`, lost submit response, long-only sells, proposal → risk engine → submit → fill.
+- [x] **P3-3 Alpaca paper adapter.** Paper URL constant, `SecretStr` headers, Decimal parsing, fail-closed mapping. Tests: every endpoint against doc-derived fixtures over a mock transport (no network); auth, refusal, timeout and 5xx paths; no live host in the package.
+- [x] **P3-4 Purity gap closed.** `httpx2` (the HTTP client's actual module name) added to the purity contract; it was only blocking `httpx`.
+- [x] **P3-5 Docs.**
+- [ ] **P3-6 Verify against the paper account.** Needs the owner's paper keys in his environment. A read-only probe records `/v2/account`, `/v2/positions`, `/v2/orders`, `/v2/calendar`, `/v2/clock` and a snapshot, redacts ids, and replaces the doc-derived fixtures. Confirms the UNVERIFIED items in D-037.
+
+Phase 3 exit: CI green; the adapter passes against recorded paper fixtures (P3-6).
+
 ## Owner to-dos
 - [x] Approve the recommended RISK_POLICY limits before Phase 2. (PR #9)
 - [ ] Confirm employer approval before any live trading (post-M1).
+- [ ] Create Alpaca paper keys and put them in your local environment (never in the repo or chat) so P3-6 can run.

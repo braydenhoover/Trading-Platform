@@ -39,7 +39,7 @@ Design rules:
 0. Skeleton and guardrails
 1. Domain model and audit store
 2. Risk engine
-3. Broker adapter interface, fake broker, Alpaca paper adapter ← next
+3. Broker adapter interface, fake broker, Alpaca paper adapter ← current
 4. Execution pipeline, reconciliation, kill switch
 5. End-to-end paper run (at least 5 market days)
 

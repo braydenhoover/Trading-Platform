@@ -1,5 +1,12 @@
 # Changelog
 
+## Milestone 1, Phase 3
+- P3-1: `Broker` interface and error contract.
+- P3-2: in-memory `FakeBroker`.
+- P3-3: `AlpacaPaperBroker` (paper URL locked, Decimal parsing, fail-closed mapping), with doc-derived fixtures.
+- P3-4: purity contract now also blocks `httpx2`.
+- P3-5: docs.
+
 ## Unreleased: Risk policy
 - Sells that reduce a held position are exempt from the max order notional and the per-symbol daily order limit (D-034, owner-approved).
 
