@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased: Risk policy
+- Sells that reduce a held position are exempt from the max order notional and the per-symbol daily order limit (D-034, owner-approved).
+
 ## Milestone 1, Phase 2
 - P2-1: `RiskLimits` / `PAPER_LIMITS` from RISK_POLICY, pinned by tests.
 - P2-2: market and account snapshot types in `tradeplat.domain.market`.

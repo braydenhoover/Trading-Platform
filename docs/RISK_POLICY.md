@@ -37,16 +37,21 @@ Every value below is a **recommended default (RD)** with the reason for it. Loos
 | Rule | Value | Reason |
 |---|---|---|
 | Order type / TIF | Limit, `day` only | From CLAUDE.md (D-004). |
-| Max order notional | 2% of equity or $2,000 | Small steps; a bug costs little. |
+| Max order notional | Buys: 2% of equity or $2,000. Sells: exempt (see Sells that reduce a position). | Small steps; a bug costs little. |
 | Max shares per order | 500 | Backstop if a price input is wrong. |
 | Price collar | Buy limit ≤ reference × 1.01; sell limit ≥ reference × 0.99 | Stops fat-finger prices that would fill far from the market. |
 | Minimum price sanity | Limit within ±10% of the previous close | Second backstop against a bad reference price. |
 | Trading window | 09:35–15:55 America/New_York on regular session days; no orders on early-close days after 12:55 | Skips the volatile open and close auctions. |
 | Max orders per day | 20 (all symbols) | Caps a runaway loop. |
-| Max orders per symbol per day | 4 | Stops churn in one name. |
+| Max orders per symbol per day | Buys: 4. Sells: exempt (see Sells that reduce a position). | Stops churn in one name. |
 | Max open (unfilled) orders | 5 | Bounds exposure that is not yet visible in positions. |
 | Duplicate guard | Reject same symbol and side within 60 seconds of a prior order | Catches double submissions and retries that are not idempotent. |
 | Opposite-side guard | Reject an order if an open order on the other side of the same symbol exists | Avoids self-crossing. |
+
+### Sells that reduce a position
+A sell may only reduce a long position already held: its quantity may not exceed the shares held minus shares in open sell orders (Direction rule). Such sells are exempt from the max order notional and the per-symbol daily order limit, so a full exit is one order and is never held over to the next day. Every other rule still applies to sells, including the kill switch, trading window, data freshness, allowlist, whole shares, max shares per order, price collar, previous-close band, max orders per day, max open orders, duplicate guard and opposite-side guard. Buys keep every limit. Approved by the owner 2026-12-09 (D-034).
+
+For a buy, the per-symbol daily count still includes that symbol's sells earlier in the day. The kill switch still blocks every new order, sells included; flattening while it is set is an operator action outside the engine.
 
 ## Loss limits
 All measured on broker-reported equity, realized plus unrealized.
