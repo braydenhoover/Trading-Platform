@@ -54,6 +54,7 @@ Phase 4 exit: CI green; an end-to-end test drives proposal → risk → fake bro
 - [x] **P5-2 Strategy runner and worker.** Proposes only through the pipeline; quiet while the switch is set or reconciliation is stale; 15-minute cooldown after a rejection; arm at the worker prompt (D-049). Tests: audited proposal from `strategy:spy_trend`, full buy-then-sell round trip through the fake broker, no arming without `yes`, restart disarms, trip is reported.
 - [x] **P5-3 Start script.** `scripts/paper-trade.sh`. Tests: refuses without keys or Docker, never prints keys.
 - [x] **P5-6 Keys in the macOS Keychain.** `--save-keys` and Keychain lookup in the start script (D-052). Tests: keys read through a fake `security` and never printed; environment wins; save prompts via `-w` with no key argument; no Keychain refuses.
+- [x] **P5-7 Active momentum strategy.** D-053. Tests: buys the strongest rising symbol inside the order cap, exits first, flattens before the close, no late entries, needs 12 completed bars today, forming bar ignored, open orders and pauses block one symbol, 2 buys a day, 30-minute re-entry wait, stale or wide quotes, every portfolio cap pre-checked; runner pauses only the rejected symbol and survives one missing quote; intraday bars mapping fails closed.
 - [ ] **P5-5 Run at least 5 market days** (owner). Record real fixtures with the probe's `--record` during the run; check the still-open D-037 items (duplicate `client_order_id` status, null `submitted_at`).
 
 ## Owner to-dos

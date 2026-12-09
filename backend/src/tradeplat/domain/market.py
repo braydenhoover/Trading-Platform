@@ -130,3 +130,17 @@ class DailyBar(DomainModel):
     symbol: Symbol
     session_date: date
     close: PositiveDecimal
+
+
+class IntradayBar(DomainModel):
+    """One intraday bar (for example 5 minutes) for a symbol: its timestamp and closing price.
+
+    ``stamped_at`` is the broker's bar timestamp. Whether that marks the start or
+    the end of the interval is a broker detail; callers treat a bar as complete
+    only once a full interval has passed after ``stamped_at``, which is safe
+    either way (D-053).
+    """
+
+    symbol: Symbol
+    stamped_at: UtcDatetime
+    close: PositiveDecimal

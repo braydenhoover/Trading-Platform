@@ -146,6 +146,21 @@ def run_checks(broker: AlpacaPaperBroker, *, record: Path | None = None) -> list
             detail += "; fewer than the 20 the starter strategy needs"
         return Result("daily bars (strategy input)", ok, detail)
 
+    def intraday_bars() -> Result:
+        start, end = now - timedelta(days=4), now - timedelta(minutes=20)
+        bars = broker.get_intraday_bars(PROBE_SYMBOL, minutes=5, start=start, end=end)
+        if not bars:
+            return Result("5-minute bars (momentum input)", False, "no bars returned")
+        last_day = bars[-1].stamped_at.astimezone(MARKET_TZ).date()
+        first = next(b for b in bars if b.stamped_at.astimezone(MARKET_TZ).date() == last_day)
+        return Result(
+            "5-minute bars (momentum input)",
+            None,
+            f"{len(bars)} bars; first on {last_day} stamped "
+            f"{first.stamped_at.astimezone(MARKET_TZ):%H:%M} ET "
+            "(09:30 means bars are stamped at their start, D-053)",
+        )
+
     def calendar() -> Result:
         session = broker.get_session(today)
         get("calendar", "/v2/calendar", {"start": today.isoformat(), "end": today.isoformat()})
@@ -176,6 +191,7 @@ def run_checks(broker: AlpacaPaperBroker, *, record: Path | None = None) -> list
     check("positions and orders", positions_and_orders)
     check("quote", quote)
     check("daily bars (strategy input)", daily_bars)
+    check("5-minute bars (momentum input)", intraday_bars)
     check("calendar (YYYY-MM-DD dates, D-037)", calendar)
     check("unknown client_order_id is 404 (D-037)", unknown_order)
     results.append(

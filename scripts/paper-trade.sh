@@ -1,5 +1,7 @@
 #!/bin/bash
-# Start the paper-trading worker with the SPY starter strategy. PAPER ONLY.
+# Start the paper-trading worker. PAPER ONLY.
+# Strategy: momentum (all 10 approved stocks, intraday) by default;
+# STRATEGY=spy_trend ./scripts/paper-trade.sh runs the slower SPY starter instead.
 #
 #   ./scripts/paper-trade.sh              run the worker
 #   ./scripts/paper-trade.sh --save-keys  one time: save your Alpaca PAPER keys
@@ -100,8 +102,9 @@ MIGRATIONS_DATABASE_URL="postgresql+psycopg://owner:${OWNER_DB_PASSWORD}@127.0.0
 export DATABASE_URL="postgresql+psycopg://app:${APP_DB_PASSWORD}@127.0.0.1:5432/trading"
 unset POSTGRES_PASSWORD OWNER_DB_PASSWORD APP_DB_PASSWORD
 
-echo "Starting the worker (paper trading, SPY starter strategy). Control-C stops it."
-run=(uv run --frozen python -m tradeplat.ops run --strategy spy_trend --ask-to-arm)
+STRATEGY="${STRATEGY:-momentum}"
+echo "Starting the worker (paper trading, strategy: ${STRATEGY}). Control-C stops it."
+run=(uv run --frozen python -m tradeplat.ops run --strategy "$STRATEGY" --ask-to-arm)
 # Keep the Mac awake while the worker runs.
 if command -v caffeinate >/dev/null 2>&1; then
   exec caffeinate -i "${run[@]}"

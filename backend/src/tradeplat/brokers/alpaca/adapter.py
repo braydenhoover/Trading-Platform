@@ -24,6 +24,7 @@ from tradeplat.brokers.alpaca.mapping import (
     parse_account,
     parse_calendar,
     parse_daily_bars,
+    parse_intraday_bars,
     parse_order_activity,
     parse_order_update,
     parse_position,
@@ -42,6 +43,7 @@ from tradeplat.domain.market import (
     AccountSnapshot,
     BrokerSnapshot,
     DailyBar,
+    IntradayBar,
     MarketSession,
     Quote,
 )
@@ -209,6 +211,29 @@ class AlpacaPaperBroker:
         )
         return parse_daily_bars(obj, symbol=symbol, start=start, end=end)
 
+    def get_intraday_bars(
+        self, symbol: Symbol, *, minutes: int, start: datetime, end: datetime
+    ) -> tuple[IntradayBar, ...]:
+        if not 1 <= minutes <= 59:
+            raise BrokerDataError("intraday bars must be 1 to 59 minutes")
+        if start.tzinfo is None or end.tzinfo is None or end < start:
+            raise BrokerDataError("start and end must be aware, with start <= end")
+        start, end = start.replace(microsecond=0), end.replace(microsecond=0)
+        obj = self._get(
+            self._data,
+            f"/v2/stocks/{symbol}/bars",
+            {
+                "timeframe": f"{minutes}Min",
+                "start": _rfc3339(start),
+                "end": _rfc3339(end),
+                "adjustment": "split",
+                "feed": self._feed,
+                "sort": "asc",
+                "limit": "1000",
+            },
+        )
+        return parse_intraday_bars(obj, symbol=symbol, start=start, end=end)
+
     def get_session(self, day: date) -> MarketSession | None:
         fetched_at = self._clock()
         # The spec types start/end as date-time; plain YYYY-MM-DD was confirmed
@@ -284,6 +309,10 @@ class AlpacaPaperBroker:
         failed = [r for r in results if not (isinstance(r, dict) and r.get("status") in (200, 204))]
         if failed:
             raise BrokerError(f"{len(failed)} orders were not canceled")
+
+
+def _rfc3339(t: datetime) -> str:
+    return t.astimezone(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def _field(obj: Any, key: str) -> Any:

@@ -58,6 +58,24 @@ def handler(sent: list[httpx2.Request], order_lookup_status: int = 404) -> Any:
             body = [fx("order_accepted.json")]
         elif path.endswith("/snapshot"):
             body = {**fx("snapshot_aapl.json"), "symbol": "SPY"}
+        elif path.endswith("/bars") and r.url.params["timeframe"] == "5Min":
+            day = r.url.params["end"][:10]
+            body = {
+                "bars": [
+                    {
+                        "t": f"{day}T14:30:00Z",
+                        "c": 600.1,
+                        "o": 600,
+                        "h": 601,
+                        "l": 599,
+                        "v": 10,
+                        "n": 1,
+                        "vw": 600,
+                    },
+                ],
+                "symbol": "SPY",
+                "next_page_token": None,
+            }
         elif path.endswith("/bars"):
             body = bars_between(r.url.params["start"], r.url.params["end"])
         elif path == "/v2/calendar":
@@ -139,7 +157,7 @@ def test_probe_fails_when_daily_bars_land_on_weekends(keys: None) -> None:
     base = handler([])
 
     def handle(r: httpx2.Request) -> httpx2.Response:
-        if r.url.path.endswith("/bars"):
+        if r.url.path.endswith("/bars") and r.url.params["timeframe"] == "1Day":
             # Stamped at UTC midnight of the previous day: Monday's bar reads as Sunday.
             body = bars_between(r.url.params["start"], r.url.params["end"])
             for b in body["bars"]:
