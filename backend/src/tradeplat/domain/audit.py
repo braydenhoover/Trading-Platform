@@ -26,6 +26,8 @@ class AuditEventType(StrEnum):
     KILL_SWITCH_SET = "kill_switch.set"
     KILL_SWITCH_CLEARED = "kill_switch.cleared"
     KILL_SWITCH_ORDERS_CANCELED = "kill_switch.orders_canceled"
+    EQUITY_MARKED = "equity.marked"
+    ROUND_TRIP_CLOSED = "round_trip.closed"
 
 
 def _reject_floats(value: Any, path: str = "payload") -> None:
