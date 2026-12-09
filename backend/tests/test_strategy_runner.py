@@ -20,9 +20,10 @@ from tradeplat.domain import AuditEventType, Side
 from tradeplat.execution.kill_switch import read_status, set_kill_switch
 from tradeplat.execution.ledger import InMemoryLedger
 from tradeplat.execution.pipeline import PipelineResult
-from tradeplat.execution.strategy_runner import MomentumRunner, SpyTrendRunner
+from tradeplat.execution.strategy_runner import CoreMomentumRunner, MomentumRunner, SpyTrendRunner
 from tradeplat.ops import Context, main, run_worker
 from tradeplat.strategy import MOMENTUM, SPY_TREND
+from tradeplat.strategy.core_hold import CORE_HOLD
 
 D = Decimal
 
@@ -285,3 +286,52 @@ def test_cli_offers_both_strategies(
     code = main(["run", "--strategy", "momentum", "--ask-to-arm", "--iterations", "1"], lambda: ctx)
     assert code == 0
     assert "proposal SUBMITTED" in ctx.out.getvalue()  # type: ignore[attr-defined]
+
+
+# ---------- core + momentum runner (D-055) ----------
+
+
+def _core_quotes(broker: FakeBroker, clock: Clock) -> None:
+    for sym, mid in (("SPY", "600"), ("QQQ", "500"), ("DIA", "450"), ("IWM", "230")):
+        set_quote(broker, sym, str(D(mid) - D("0.01")), str(D(mid) + D("0.01")), clock.now)
+
+
+def test_core_momentum_builds_the_core_first_through_the_pipeline(
+    ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
+) -> None:
+    _momentum_market(broker, clock)
+    _core_quotes(broker, clock)
+    arm(ledger, clock)
+    result = CoreMomentumRunner().run_once(ledger, broker, clock=clock)
+    assert isinstance(result, PipelineResult)
+    assert result.outcome == "submitted", result.decision.checks
+    (received,) = ledger.of_type(AuditEventType.PROPOSAL_RECEIVED)
+    assert received.actor == CORE_HOLD
+    assert received.payload["symbol"] in {"SPY", "QQQ", "DIA", "IWM"}
+
+
+def test_core_momentum_trades_momentum_once_the_core_is_built(
+    ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
+) -> None:
+    _momentum_market(broker, clock)
+    _core_quotes(broker, clock)
+    arm(ledger, clock)
+    runner = CoreMomentumRunner()
+    actors: list[str] = []
+    for _ in range(20):
+        result = runner.run_once(ledger, broker, clock=clock)
+        assert isinstance(result, PipelineResult), result
+        assert result.outcome == "submitted", result.decision.checks
+        actors.append(ledger.of_type(AuditEventType.PROPOSAL_RECEIVED)[-1].actor)
+        last = broker.get_broker_snapshot().orders[-1]
+        broker.fill(last.client_order_id, last.quantity, last.limit_price)
+        if actors[-1] == MOMENTUM:
+            break
+        tick(clock, broker, 61)
+        arm(ledger, clock)
+    assert actors[-1] == MOMENTUM
+    assert set(actors[:-1]) == {CORE_HOLD}
+    assert len(actors) - 1 >= 10  # about $50k at no more than $4.5k a time
+    core = {p.symbol for p in broker.get_broker_snapshot().positions} - {"AAPL", "MSFT"}
+    assert core == {"SPY", "QQQ", "DIA", "IWM"}
+    assert broker.get_account().long_market_value >= D("47000")

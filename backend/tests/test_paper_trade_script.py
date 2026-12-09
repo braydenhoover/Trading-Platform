@@ -64,7 +64,7 @@ def test_script_is_valid_bash() -> None:
 def test_script_runs_paper_strategy_with_operator_prompt() -> None:
     text = SCRIPT.read_text()
     assert '--strategy "$STRATEGY" --ask-to-arm' in text
-    assert 'STRATEGY="${STRATEGY:-momentum}"' in text
+    assert 'STRATEGY="${STRATEGY:-core_momentum}"' in text
     assert "TRADING_MODE=paper" in text
     assert "set -x" not in text  # would echo passwords
 
