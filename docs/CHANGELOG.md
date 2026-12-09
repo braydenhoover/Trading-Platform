@@ -5,6 +5,7 @@
 - P5-2: `StrategyRunner`; `ops run --strategy spy_trend --ask-to-arm` with plain-language status lines (D-049).
 - P5-3: `scripts/paper-trade.sh` starts the database, migrates and runs the worker on the owner's computer.
 - P5-4: docs.
+- P5-6: `scripts/paper-trade.sh --save-keys` stores the paper keys in the macOS Keychain; runs read them from there (D-052, owner-approved).
 
 ## Unreleased: Security
 - SECURITY: operator controls are shell-only; no HTTP endpoint without authentication (D-048, owner-approved).
