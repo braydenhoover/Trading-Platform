@@ -28,6 +28,7 @@ IMPURE = [
     "import sqlalchemy",
     "import psycopg",
     "from fastapi import FastAPI",
+    "import httpx2",
     "from tradeplat import db",
     "from tradeplat.audit import store",
     "from tradeplat import brokers",

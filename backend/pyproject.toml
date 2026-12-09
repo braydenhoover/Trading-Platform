@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.14",
     "fastapi>=0.115",
+    "httpx2>=2.18",
     "psycopg[binary]>=3.2",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
@@ -21,7 +22,6 @@ dev = [
     "ruff>=0.17",
     "mypy>=1.13",
     "pre-commit>=4",
-    "httpx2>=2.18",
     "import-linter>=2.1",
 ]
 
@@ -79,6 +79,7 @@ module = [
     "tradeplat.execution", "tradeplat.execution.*",
     "tradeplat.domain", "tradeplat.domain.*",
     "tradeplat.audit", "tradeplat.audit.*",
+    "tradeplat.brokers", "tradeplat.brokers.*",
 ]
 strict = true
 
@@ -112,6 +113,7 @@ forbidden_modules = [
     "fastapi",
     "uvicorn",
     "httpx",
+    "httpx2",
     "requests",
     "tradeplat.db",
     "tradeplat.audit",

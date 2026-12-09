@@ -1,0 +1,234 @@
+"""Alpaca JSON -> domain values. Pure: no I/O.
+
+Field meanings come from Alpaca's published OpenAPI specs (see docs/DECISIONS D-035):
+  Trading API      https://docs.alpaca.markets/us/openapi/trading-api.json      (v2.0.1)
+  Market Data API  https://docs.alpaca.markets/us/openapi/market-data-api.json  (v1.1)
+Anything we do not expect raises ``BrokerDataError`` so callers fail closed.
+Items marked UNVERIFIED are not stated by the spec and must be confirmed with
+the read-only probe against the paper account before Phase 5.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from datetime import UTC, date, datetime, time
+from decimal import Decimal
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from pydantic import ValidationError
+
+from tradeplat.brokers.base import BrokerDataError
+from tradeplat.domain.market import AccountSnapshot, MarketSession, OrderActivity, Quote
+from tradeplat.domain.orders import OrderStatus, OrderUpdate, Position
+
+MARKET_TZ = ZoneInfo("America/New_York")
+
+# Alpaca order statuses we accept for simple limit/day orders. Anything else
+# (replaced, held, suspended, done_for_day, ...) is unexpected for this platform
+# and raises, which blocks trading until a human looks (fail closed).
+_STATUS = {
+    "pending_new": OrderStatus.PENDING_NEW,
+    "new": OrderStatus.ACCEPTED,
+    "accepted": OrderStatus.ACCEPTED,
+    "partially_filled": OrderStatus.PARTIALLY_FILLED,
+    "filled": OrderStatus.FILLED,
+    "pending_cancel": OrderStatus.PENDING_CANCEL,
+    "canceled": OrderStatus.CANCELED,
+    "expired": OrderStatus.EXPIRED,
+    "rejected": OrderStatus.REJECTED,
+}
+
+_BLOCK_FLAGS = ("account_blocked", "trading_blocked", "trade_suspended_by_user")
+
+
+def _get(obj: Mapping[str, Any], key: str) -> Any:
+    if not isinstance(obj, Mapping) or key not in obj:
+        raise BrokerDataError(f"missing field {key!r}")
+    return obj[key]
+
+
+def _validated[T](build: Callable[[], T], what: str) -> T:
+    try:
+        result = build()
+    except ValidationError as e:
+        # Field names only; ValidationError text can echo values.
+        fields = sorted({".".join(str(p) for p in err["loc"]) for err in e.errors()})
+        raise BrokerDataError(f"invalid {what}: {', '.join(fields)}") from None
+    return result
+
+
+def _dec(value: Any, key: str) -> Decimal:
+    # Trading API sends money as strings; Market Data sends JSON numbers, which the
+    # adapter parses as Decimal (never float). Both arrive here as str or Decimal.
+    if isinstance(value, Decimal):
+        return value
+    if isinstance(value, str):
+        try:
+            return Decimal(value)
+        except ArithmeticError:
+            raise BrokerDataError(f"{key} is not a number") from None
+    raise BrokerDataError(f"{key} has unexpected type {type(value).__name__}")
+
+
+def parse_account(obj: Mapping[str, Any], *, as_of: datetime) -> AccountSnapshot:
+    if _get(obj, "status") != "ACTIVE":
+        raise BrokerDataError("account status is not ACTIVE")
+    for flag in _BLOCK_FLAGS:
+        if obj.get(flag) is not False:
+            raise BrokerDataError(f"account flag {flag} is not false")
+    if _get(obj, "currency") != "USD":
+        raise BrokerDataError("account currency is not USD")
+    cash = _dec(_get(obj, "cash"), "cash")
+    non_marginable = _dec(_get(obj, "non_marginable_buying_power"), "non_marginable_buying_power")
+    return _validated(
+        lambda: AccountSnapshot(
+            equity=_dec(_get(obj, "equity"), "equity"),
+            # Alpaca has no "settled cash" field. The lower of cash and
+            # non-marginable buying power is the conservative stand-in (D-036).
+            settled_cash=min(cash, non_marginable),
+            long_market_value=_dec(_get(obj, "long_market_value"), "long_market_value"),
+            as_of=as_of,
+        ),
+        "account",
+    )
+
+
+def parse_position(obj: Mapping[str, Any], *, as_of: datetime) -> Position:
+    if _get(obj, "asset_class") != "us_equity":
+        raise BrokerDataError("position is not a US equity")
+    side = _get(obj, "side")
+    qty = abs(_dec(_get(obj, "qty"), "qty"))
+    if side == "short":
+        qty = -qty
+    elif side != "long":
+        raise BrokerDataError("position side is neither long nor short")
+    return _validated(
+        lambda: Position(
+            symbol=_get(obj, "symbol"),
+            quantity=qty,
+            average_entry_price=_dec(_get(obj, "avg_entry_price"), "avg_entry_price"),
+            as_of=as_of,
+        ),
+        "position",
+    )
+
+
+def _status(obj: Mapping[str, Any]) -> OrderStatus:
+    raw = _get(obj, "status")
+    if raw not in _STATUS:
+        raise BrokerDataError(f"unexpected order status {raw!r}")
+    return _STATUS[raw]
+
+
+def _check_simple_limit(obj: Mapping[str, Any]) -> None:
+    if _get(obj, "asset_class") != "us_equity":
+        raise BrokerDataError("order is not a US equity")
+    if _get(obj, "type") != "limit":
+        raise BrokerDataError("order is not a limit order")
+    if obj.get("order_class") not in ("simple", "", None):
+        raise BrokerDataError("order is not a simple order")
+    if _get(obj, "qty") is None:
+        raise BrokerDataError("order has no share quantity (notional order)")
+
+
+def _ts(value: Any, key: str) -> datetime:
+    if not isinstance(value, str):
+        raise BrokerDataError(f"{key} is not a timestamp")
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        raise BrokerDataError(f"{key} is not a timestamp") from None
+    if parsed.tzinfo is None:
+        raise BrokerDataError(f"{key} has no time zone")
+    return parsed.astimezone(UTC)
+
+
+def parse_order_update(obj: Mapping[str, Any]) -> OrderUpdate:
+    _check_simple_limit(obj)
+    filled = _dec(_get(obj, "filled_qty"), "filled_qty")
+    avg = obj.get("filled_avg_price")
+    return _validated(
+        lambda: OrderUpdate(
+            client_order_id=_get(obj, "client_order_id"),
+            broker_order_id=_get(obj, "id"),
+            status=_status(obj),
+            filled_quantity=filled,
+            average_fill_price=None if avg is None else _dec(avg, "filled_avg_price"),
+            reported_at=_ts(_get(obj, "updated_at"), "updated_at"),
+        ),
+        "order",
+    )
+
+
+def parse_order_activity(obj: Mapping[str, Any]) -> OrderActivity:
+    _check_simple_limit(obj)
+    limit = _get(obj, "limit_price")
+    if limit is None:
+        raise BrokerDataError("limit order has no limit price")
+    # submitted_at may be null before the order reaches the venue (UNVERIFIED);
+    # fall back to created_at so the order still counts toward today's limits.
+    submitted = obj.get("submitted_at") or _get(obj, "created_at")
+    return _validated(
+        lambda: OrderActivity(
+            client_order_id=_get(obj, "client_order_id"),
+            symbol=_get(obj, "symbol"),
+            side=_get(obj, "side"),
+            quantity=_dec(_get(obj, "qty"), "qty"),
+            filled_quantity=_dec(_get(obj, "filled_qty"), "filled_qty"),
+            limit_price=_dec(limit, "limit_price"),
+            submitted_at=_ts(submitted, "submitted_at"),
+            is_open=not _status(obj).is_terminal,
+        ),
+        "order",
+    )
+
+
+def parse_snapshot_quote(obj: Mapping[str, Any], *, symbol: str) -> Quote:
+    """``GET /v2/stocks/{symbol}/snapshot``: latestQuote and prevDailyBar."""
+    if obj.get("symbol") not in (None, symbol):
+        raise BrokerDataError("snapshot is for a different symbol")
+    q = _get(obj, "latestQuote")
+    prev = _get(obj, "prevDailyBar")
+    return _validated(
+        lambda: Quote(
+            symbol=symbol,
+            bid=_dec(_get(q, "bp"), "bp"),
+            ask=_dec(_get(q, "ap"), "ap"),
+            previous_close=_dec(_get(prev, "c"), "c"),
+            as_of=_ts(_get(q, "t"), "t"),
+        ),
+        "quote",
+    )
+
+
+def _hhmm(value: Any, key: str) -> time:
+    if not isinstance(value, str):
+        raise BrokerDataError(f"{key} is not HH:MM")
+    try:
+        return time.fromisoformat(value)
+    except ValueError:
+        raise BrokerDataError(f"{key} is not HH:MM") from None
+
+
+def parse_calendar(days: Any, *, day: date, fetched_at: datetime) -> MarketSession | None:
+    """``GET /v2/calendar``: ``open``/``close`` are New York local times (HH:MM)."""
+    if not isinstance(days, list):
+        raise BrokerDataError("calendar is not a list")
+    matches = [d for d in days if isinstance(d, Mapping) and d.get("date") == day.isoformat()]
+    if not matches:
+        return None  # market closed that day
+    if len(matches) > 1:
+        raise BrokerDataError("calendar has duplicate entries for the day")
+    entry = matches[0]
+    open_local = datetime.combine(day, _hhmm(_get(entry, "open"), "open"), MARKET_TZ)
+    close_local = datetime.combine(day, _hhmm(_get(entry, "close"), "close"), MARKET_TZ)
+    return _validated(
+        lambda: MarketSession(
+            session_date=day,
+            open_at=open_local,
+            close_at=close_local,
+            fetched_at=fetched_at,
+        ),
+        "calendar",
+    )
