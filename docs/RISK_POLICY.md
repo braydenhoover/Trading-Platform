@@ -1,6 +1,6 @@
 # Risk Policy
 
-> Status: **Approved by the owner 2026-12-09.** Conservative starting values for Milestone 1 paper trading, drafted by Claude at the owner's request. **Loosened for the paper run (D-054), PROPOSED, pending the owner's approval of these exact numbers.** They bind the risk engine (Phase 2). Until the engine implements a check, it must reject (fail closed).
+> Status: **Approved by the owner 2026-12-09.** Conservative starting values for Milestone 1 paper trading, drafted by Claude at the owner's request. **Loosened for the paper run (D-054), approved by the owner 2026-12-09.** They bind the risk engine (Phase 2). Until the engine implements a check, it must reject (fail closed).
 
 Every value below is a **recommended default (RD)** with the reason for it. Loosening any of them is an owner decision (see Change control).
 

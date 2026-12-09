@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased: Risk policy (paper run)
-- Looser paper limits, D-054 (pending owner approval).
+- Looser paper limits, D-054 (owner-approved).
 
 ## Unreleased: Phase 5 starter strategy
 - P5-1: `tradeplat.strategy.spy_trend`, a pure SPY trend strategy (D-050); `DailyBar` and `Broker.get_daily_bars` (Alpaca bars endpoint, fake broker) (D-051); probe checks daily bars.
