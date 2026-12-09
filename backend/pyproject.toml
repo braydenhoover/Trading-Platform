@@ -21,6 +21,7 @@ dev = [
     "mypy>=1.13",
     "pre-commit>=4",
     "httpx2>=2.18",
+    "import-linter>=2.1",
 ]
 
 [build-system]
@@ -74,3 +75,15 @@ no_implicit_optional = true
 [[tool.mypy.overrides]]
 module = ["tradeplat.risk", "tradeplat.risk.*", "tradeplat.execution", "tradeplat.execution.*"]
 strict = true
+
+# ---------- import-linter ----------
+# AI never has direct brokerage access: the order path must not import AI code.
+[tool.importlinter]
+root_packages = ["tradeplat"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Order path (risk, execution, brokers) never imports AI code"
+type = "forbidden"
+source_modules = ["tradeplat.risk", "tradeplat.execution", "tradeplat.brokers"]
+forbidden_modules = ["anthropic", "openai", "tradeplat.ai"]
