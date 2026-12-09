@@ -3,7 +3,10 @@ name = "tradeplat"
 version = "0.1.0"
 description = "Personal autonomous trading platform (Milestone 1: Alpaca paper trading with risk engine)"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+]
 
 [dependency-groups]
 dev = [
