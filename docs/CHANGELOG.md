@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased: Working agreement
+- CLAUDE.md: proceed without plan sign-off and merge on green CI; still ask on live trading, secrets, RISK_POLICY, SECURITY (D-027).
+
 ## Unreleased: Risk policy
 - Recommended conservative paper-trading limits in RISK_POLICY, approved by the owner.
 
