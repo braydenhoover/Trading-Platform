@@ -5,7 +5,7 @@ In scope: proposal → risk engine → Alpaca paper adapter → audit trail, plu
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Skeleton and guardrails | Done (pending CI green) |
+| 0 | Skeleton and guardrails | Done |
 | 1 | Domain model and audit store | Next |
 | 2 | Risk engine | |
 | 3 | Broker adapter interface, fake broker, Alpaca paper adapter | |
