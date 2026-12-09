@@ -7,6 +7,7 @@ from decimal import Decimal
 
 import pytest
 
+from tests.fixed_limits import FIXED_LIMITS
 from tests.strategy_helpers import falling, five_minute_bars, rising
 from tradeplat.domain import (
     AccountSnapshot,
@@ -19,7 +20,7 @@ from tradeplat.domain import (
     Side,
 )
 from tradeplat.execution.strategy_runner import momentum_params
-from tradeplat.risk.limits import PAPER_LIMITS
+from tradeplat.risk.limits import PAPER_LIMITS, RiskLimits
 from tradeplat.strategy.momentum import MomentumParams, MomentumView, decide, signal
 
 D = Decimal
@@ -27,7 +28,7 @@ OPEN = datetime(2026, 12, 9, 14, 30, tzinfo=UTC)  # 09:30 ET
 CLOSE = datetime(2026, 12, 9, 21, 0, tzinfo=UTC)
 NOW = datetime(2026, 12, 9, 16, 0, tzinfo=UTC)  # 11:00 ET: 18 completed bars
 SESSION = MarketSession(session_date=NOW.date(), open_at=OPEN, close_at=CLOSE, fetched_at=NOW)
-P = momentum_params(PAPER_LIMITS)
+P = momentum_params(FIXED_LIMITS)
 
 
 def q(symbol: str, mid: str, at: datetime = NOW, spread: str = "0.02") -> Quote:
@@ -92,12 +93,18 @@ def order(
     )
 
 
-def test_params_follow_the_risk_limits() -> None:
-    assert set(P.symbols) == PAPER_LIMITS.allowlist
-    assert P.order_notional == PAPER_LIMITS.max_order_notional
-    assert P.sizing_factor < 1
-    assert P.max_orders_per_day < PAPER_LIMITS.max_orders_per_day
-    assert P.max_buys_per_symbol_per_day <= PAPER_LIMITS.max_orders_per_symbol_per_day
+@pytest.mark.parametrize("limits", [FIXED_LIMITS, PAPER_LIMITS])
+def test_params_follow_the_risk_limits(limits: RiskLimits) -> None:
+    p = momentum_params(limits)
+    assert set(p.symbols) == limits.allowlist
+    assert p.order_notional == limits.max_order_notional
+    assert p.order_pct_equity == limits.max_order_pct_equity
+    assert p.sizing_factor < 1
+    assert p.max_orders_per_day < limits.max_orders_per_day
+    assert p.max_open_orders == limits.max_open_orders
+    assert p.max_positions == limits.max_open_positions
+    assert p.max_gross_pct_equity == limits.max_gross_exposure_pct_equity
+    assert p.max_buys_per_symbol_per_day <= limits.max_orders_per_symbol_per_day
 
 
 def test_buys_a_rising_symbol_at_the_ask_inside_the_order_cap() -> None:

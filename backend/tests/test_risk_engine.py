@@ -13,6 +13,7 @@ from uuid import UUID
 
 import pytest
 
+from tests.fixed_limits import FIXED_LIMITS
 from tradeplat.domain import (
     AccountSnapshot,
     BrokerSnapshot,
@@ -26,6 +27,10 @@ from tradeplat.domain import (
 )
 from tradeplat.risk import CHECKS, KILL_SWITCH_CHECKS, RiskAssessment, RiskInputs, RiskState, assess
 from tradeplat.risk import engine as engine_mod
+
+# The boundary tests below use fixed limits (the original M1 values), so they
+# test the engine's logic and do not move when RISK_POLICY does.
+ENGINE_TEST_LIMITS = FIXED_LIMITS
 
 # Wednesday 2026-12-09, 10:00 ET (EST, UTC-5).
 NOW = datetime(2026, 12, 9, 15, 0, tzinfo=UTC)
@@ -145,7 +150,7 @@ def inputs(**kw: Any) -> RiskInputs:
 def run(
     p: OrderProposal | None = None, i: RiskInputs | None = None, now: datetime = NOW
 ) -> RiskAssessment:
-    return assess(p or proposal(), i or inputs(), now=now)
+    return assess(p or proposal(), i or inputs(), now=now, limits=ENGINE_TEST_LIMITS)
 
 
 def failed(a: RiskAssessment) -> set[str]:
@@ -201,7 +206,7 @@ def test_missing_input_rejects(missing: str) -> None:
 
 
 def test_no_inputs_at_all_rejects() -> None:
-    a = assess(proposal(), RiskInputs(), now=NOW)
+    a = assess(proposal(), RiskInputs(), now=NOW, limits=ENGINE_TEST_LIMITS)
     assert not a.decision.approved
     # Only checks that need no input can pass.
     assert {c.name for c in a.decision.checks if c.passed} <= {

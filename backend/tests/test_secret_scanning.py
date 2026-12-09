@@ -34,10 +34,20 @@ def _fake_github_token() -> str:
     return "ghp_" + _random(string.ascii_letters + string.digits, 36)
 
 
+# No vowels, and a digit after every letter: gitleaks' generic-api-key rule skips
+# any match containing one of its stopwords (case-insensitive, e.g. "vpn"), so a
+# plain random string was caught only ~99% of the time and made CI flaky. Letters
+# never touch each other here, so no stopword can appear.
+_SPARSE_LETTERS = "BCDFGHJKLMNPQRSTVWXZbcdfghjkmnpqrstvwxz"
+_SPARSE_DIGITS = "23456789"
+
+
 def _fake_broker_secret() -> str:
-    # 40 random alphanumerics; assigned to a secret-looking name below, so gitleaks'
-    # generic-api-key rule (keyword + entropy) must catch it.
-    return _random(string.ascii_letters + string.digits, 40)
+    # 40 characters, about 4 bits each; assigned to a secret-looking name below, so
+    # gitleaks' generic-api-key rule (keyword + entropy) must catch it.
+    return "".join(
+        secrets.choice(_SPARSE_LETTERS) + secrets.choice(_SPARSE_DIGITS) for _ in range(20)
+    )
 
 
 @pytest.fixture(scope="module")
