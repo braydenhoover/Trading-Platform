@@ -417,13 +417,13 @@ def _at_et(hour: int, minute: int, second: int = 0) -> datetime:
 
 
 def _fresh_inputs(now: datetime, **kw: Any) -> RiskInputs:
-    return inputs(
-        account=account(as_of=now),
-        broker=broker(as_of=now),
-        quote=quote(as_of=now),
-        state=state(last_reconciliation_passed_at=now),
-        **kw,
-    )
+    fields: dict[str, Any] = {
+        "account": account(as_of=now),
+        "broker": broker(as_of=now),
+        "quote": quote(as_of=now),
+        "state": state(last_reconciliation_passed_at=now),
+    }
+    return inputs(**{**fields, **kw})
 
 
 @pytest.mark.parametrize(
@@ -682,3 +682,72 @@ def test_decision_has_no_floats() -> None:
 
 def test_side_enum_roundtrip() -> None:
     assert proposal(side="sell").side is Side.SELL
+
+
+# ---------- sells that reduce a position (D-034) ----------
+
+
+def _holding(qty: str, **kw: Any) -> RiskInputs:
+    held = position(qty=qty)
+    return inputs(
+        broker=broker(positions=(held,), **kw),
+        account=account(long_market_value=D(qty) * D("187.25")),
+    )
+
+
+def test_full_exit_sell_is_exempt_from_order_notional_cap() -> None:
+    # 53 shares at 187.20 = 9,921.60, far above the $2,000 buy cap: one order exits.
+    p = proposal(side="sell", quantity=D("53"), limit_price=D("187.20"))
+    a = run(p, _holding("53"))
+    assert failed(a) == set()
+    assert detail(a, "max_order_notional") == "sells exempt"
+
+
+def test_sell_past_the_position_is_still_rejected() -> None:
+    p = proposal(side="sell", quantity=D("54"), limit_price=D("187.20"))
+    assert_only(run(p, _holding("53")), "long_only")
+
+
+def test_buy_of_the_same_size_is_still_capped() -> None:
+    i = _holding("0")
+    assert "max_order_notional" in failed(run(proposal(quantity=D("53")), i))
+
+
+def test_sells_are_exempt_from_per_symbol_daily_limit() -> None:
+    four = tuple(order(symbol="AAPL", side="sell") for _ in range(4))
+    p = proposal(side="sell", quantity=D("10"), limit_price=D("187.20"))
+    a = run(p, _holding("10", orders=four))
+    assert failed(a) == set()
+    assert detail(a, "max_orders_per_symbol_per_day") == "sells exempt"
+
+
+def test_buy_after_four_sells_hits_the_per_symbol_limit() -> None:
+    four = tuple(order(symbol="AAPL", side="sell") for _ in range(4))
+    assert_only(run(i=inputs(broker=broker(orders=four))), "max_orders_per_symbol_per_day")
+
+
+@pytest.mark.parametrize(
+    ("change", "check"),
+    [
+        ({"state": state(kill_switch_set=True)}, "kill_switch_clear"),
+        ({"quote": quote(as_of=NOW - timedelta(seconds=6))}, "quote_fresh"),
+    ],
+)
+def test_exempt_sells_still_obey_other_rules(change: dict[str, Any], check: str) -> None:
+    base = _holding("53")
+    p = proposal(side="sell", quantity=D("53"), limit_price=D("187.20"))
+    assert_only(run(p, base.model_copy(update=change)), check)
+
+
+def test_exempt_sell_still_obeys_trading_window() -> None:
+    t = _at_et(16, 0)
+    i = _fresh_inputs(t, broker=broker(positions=(position(qty="53"),), as_of=t))
+    p = proposal(side="sell", quantity=D("53"), limit_price=D("187.20"))
+    assert_only(run(p, i, now=t), "trading_window")
+
+
+def test_exempt_sell_still_obeys_max_shares_per_order() -> None:
+    q = quote(bid=D("10.00"), ask=D("10.00"), previous_close=D("10.00"))
+    held = (position(qty="600"),)
+    p = proposal(side="sell", quantity=D("501"), limit_price=D("10.00"))
+    assert_only(run(p, inputs(quote=q, broker=broker(positions=held))), "max_shares_per_order")

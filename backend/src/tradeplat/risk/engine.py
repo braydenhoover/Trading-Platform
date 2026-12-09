@@ -285,6 +285,9 @@ def _trading_window(ctx: _Ctx) -> str:
 
 
 def _max_order_notional(ctx: _Ctx) -> str:
+    if not ctx.is_buy:
+        # Sells only reduce a held position (long_only); exempt per D-034.
+        return "sells exempt"
     cap = min(ctx.equity * ctx.limits.max_order_pct_equity, ctx.limits.max_order_notional)
     if ctx.notional > cap:
         raise _Fail(f"notional {ctx.notional} above {cap}")
@@ -374,6 +377,9 @@ def _max_orders_per_day(ctx: _Ctx) -> str:
 
 
 def _max_orders_per_symbol(ctx: _Ctx) -> str:
+    if not ctx.is_buy:
+        # Sells only reduce a held position (long_only); exempt per D-034.
+        return "sells exempt"
     n, cap = _orders_today(ctx, ctx.p.symbol) + 1, ctx.limits.max_orders_per_symbol_per_day
     if n > cap:
         raise _Fail(f"would be {ctx.p.symbol} order {n} today, limit {cap}")
