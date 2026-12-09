@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased: P3-6
+- Read-only paper-account probe, `python -m tradeplat.brokers.alpaca.probe`.
+
 ## Milestone 1, Phase 4
 - P4-1: audit-backed ledger (Postgres and in-memory), advisory lock, migration 0003 (`event_type` index).
 - P4-2: kill switch: default set, audited set with order cancel, operator-only clear after a fresh passing reconciliation.
