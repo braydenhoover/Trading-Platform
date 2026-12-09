@@ -36,10 +36,10 @@ Design rules:
 - Audit table is append-only, enforced by DB privileges (the `app` role has no UPDATE or DELETE).
 
 ## M1 phases
-0. Skeleton and guardrails ← current
+0. Skeleton and guardrails
 1. Domain model and audit store
 2. Risk engine
-3. Broker adapter interface, fake broker, Alpaca paper adapter
+3. Broker adapter interface, fake broker, Alpaca paper adapter ← next
 4. Execution pipeline, reconciliation, kill switch
 5. End-to-end paper run (at least 5 market days)
 

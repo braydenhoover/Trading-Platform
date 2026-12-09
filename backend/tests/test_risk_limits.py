@@ -1,0 +1,69 @@
+"""Phase 2: the risk limits match the owner-approved RISK_POLICY exactly.
+
+This test is the tripwire for change control (RISK_POLICY, D-026): changing any
+limit makes it fail, so the PR must update this file, docs/RISK_POLICY.md and
+docs/DECISIONS.md together. Loosening needs the owner's explicit approval.
+"""
+
+from __future__ import annotations
+
+from datetime import time, timedelta
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from tradeplat.risk import PAPER_LIMITS, RiskLimits
+
+EXPECTED: dict[str, Any] = {
+    "allowlist": frozenset(
+        {"SPY", "QQQ", "IWM", "DIA", "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META"}
+    ),
+    "min_reference_price": Decimal("5.00"),
+    "max_position_pct_equity": Decimal("0.10"),
+    "max_position_notional": Decimal("10000"),
+    "max_gross_exposure_pct_equity": Decimal("0.50"),
+    "max_open_positions": 8,
+    "max_order_pct_equity": Decimal("0.02"),
+    "max_order_notional": Decimal("2000"),
+    "max_shares_per_order": Decimal("500"),
+    "price_collar_pct": Decimal("0.01"),
+    "previous_close_band_pct": Decimal("0.10"),
+    "earliest_entry_et": time(9, 35),
+    "latest_entry_et": time(15, 55),
+    "session_open_buffer": timedelta(minutes=5),
+    "session_close_buffer": timedelta(minutes=5),
+    "max_orders_per_day": 20,
+    "max_orders_per_symbol_per_day": 4,
+    "max_open_orders": 5,
+    "duplicate_window": timedelta(seconds=60),
+    "daily_loss_pct": Decimal("0.02"),
+    "weekly_loss_pct": Decimal("0.05"),
+    "max_drawdown_pct": Decimal("0.10"),
+    "max_consecutive_losing_round_trips": 5,
+    "max_consecutive_submit_failures": 3,
+    "max_quote_age": timedelta(seconds=5),
+    "max_account_age": timedelta(seconds=60),
+    "max_positions_age": timedelta(seconds=60),
+    "max_reconciliation_age": timedelta(minutes=5),
+    "max_clock_skew": timedelta(seconds=2),
+}
+
+
+def test_paper_limits_match_risk_policy() -> None:
+    assert PAPER_LIMITS.model_dump() == EXPECTED
+
+
+def test_every_limit_is_pinned() -> None:
+    assert set(RiskLimits.model_fields) == set(EXPECTED)
+
+
+def test_limits_are_immutable() -> None:
+    with pytest.raises(ValidationError):
+        PAPER_LIMITS.max_order_notional = Decimal("1000000")
+
+
+def test_limits_reject_floats() -> None:
+    with pytest.raises(ValidationError):
+        RiskLimits(**{**EXPECTED, "max_order_notional": 2000.0})

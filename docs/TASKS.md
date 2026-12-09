@@ -20,6 +20,15 @@ Phase 0 exit: `docker compose up` gives a ready API, CI is green, and the four g
 
 Phase 1 exit: CI green; the audit guard tests (append-only for app and owner) and the domain guard tests (no floats, fail-closed approval) pass.
 
+## Phase 2: Risk engine
+- [x] **P2-1 Limits as versioned code.** `RiskLimits` / `PAPER_LIMITS` mirror RISK_POLICY. Test: every value pinned; floats rejected; immutable.
+- [x] **P2-2 Snapshot types.** `Quote`, `AccountSnapshot`, `BrokerSnapshot`, `OrderActivity`, `MarketSession` in `tradeplat.domain.market`. Tests: crossed quotes, floats, naive timestamps, overfills, duplicates rejected.
+- [x] **P2-3 Engine.** `assess()` runs 30 checks covering every RISK_POLICY rule; returns kill-switch reasons. Tests: baseline passes; each limit at and past its boundary; missing, stale and future inputs reject; a bug in a check rejects; DST and early close; New York day boundary.
+- [x] **P2-4 Purity guard.** Source scan forbids clock, file, env, randomness and logging in `tradeplat.risk`, on top of import-linter.
+- [x] **P2-5 Docs.**
+
+Phase 2 exit: CI green; every RISK_POLICY rule has a check and a boundary test.
+
 ## Owner to-dos
 - [x] Approve the recommended RISK_POLICY limits before Phase 2. (PR #9)
 - [ ] Confirm employer approval before any live trading (post-M1).

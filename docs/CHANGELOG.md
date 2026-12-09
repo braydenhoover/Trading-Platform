@@ -1,5 +1,12 @@
 # Changelog
 
+## Milestone 1, Phase 2
+- P2-1: `RiskLimits` / `PAPER_LIMITS` from RISK_POLICY, pinned by tests.
+- P2-2: market and account snapshot types in `tradeplat.domain.market`.
+- P2-3: pure, fail-closed `tradeplat.risk.assess()` with 30 checks and kill-switch reasons.
+- P2-4: purity source-scan test for `tradeplat.risk`.
+- P2-5: docs.
+
 ## Unreleased: Working agreement
 - CLAUDE.md: proceed without plan sign-off and merge on green CI; still ask on live trading, secrets, RISK_POLICY, SECURITY (D-027).
 

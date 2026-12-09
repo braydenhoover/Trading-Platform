@@ -7,7 +7,7 @@ In scope: proposal → risk engine → Alpaca paper adapter → audit trail, plu
 |---|---|---|
 | 0 | Skeleton and guardrails | Done |
 | 1 | Domain model and audit store | Done |
-| 2 | Risk engine | Next (after RISK_POLICY approval) |
+| 2 | Risk engine | Done |
 | 3 | Broker adapter interface, fake broker, Alpaca paper adapter | |
 | 4 | Execution pipeline, reconciliation, kill switch | |
 | 5 | End-to-end paper run (at least 5 market days) | |

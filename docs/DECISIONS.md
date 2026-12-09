@@ -38,3 +38,11 @@ Format: date, decision, why, consequences.
 
 ## Working agreement
 - **2026-12-09 D-027 No plan sign-off; merge on green CI.** The owner's standing rule: Claude proceeds without waiting for plan approval and merges PRs once CI is green. Changes to live trading, secrets, RISK_POLICY or SECURITY still need the owner's explicit approval first.
+
+## Phase 2
+- **2026-12-09 D-028 Risk limits are a frozen Pydantic model in `tradeplat.risk.limits`,** pinned by a test that lists every value. Satisfies D-026 ("versioned repo config") without a file loader inside a pure package.
+- **2026-12-09 D-029 The engine reports kill-switch reasons; it does not set the switch.** Keeps the engine pure. Phase 4 must set the switch whenever `kill_switch_reasons` is non-empty and audit it.
+- **2026-12-09 D-030 Every check runs and is recorded,** even after a failure. Exceptions inside a check fail that check ("internal error") instead of propagating.
+- **2026-12-09 D-031 Interpretations of RISK_POLICY wording** (none loosen it): loss limits trip at or below the threshold; "reference price" is the quote midpoint; the trading window is the intersection of 09:35–15:55 ET and the calendar's open + 5 min / close − 5 min; position size values held shares at the reference price and counts open buys at their limit; gross exposure is broker long market value plus open buys plus the new order; open-positions count includes symbols with open buys; settled cash must cover open buys plus the new order; order counts use the New York calendar day; the max-order-notional cap applies to sells too; buy-only caps (position, gross, open positions, cash) do not apply to sells; inputs stamped more than 2 s in the future are rejected (clock-skew tolerance, new).
+- **2026-12-09 D-032 Field mapping to Alpaca is not assumed.** Which Alpaca fields give settled cash, long market value, previous close and the session calendar is verified in Phase 3 against docs and recorded fixtures.
+- **2026-12-09 D-033 `tzdata` added as a runtime dependency** so America/New_York resolves identically in slim containers and CI.
