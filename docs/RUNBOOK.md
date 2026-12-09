@@ -48,6 +48,24 @@ uv run python -m tradeplat.ops propose --symbol AAPL --side buy --qty 10 --limit
 ```
 Arming for the day: start the worker, wait for a passing reconciliation (it also records today's equity mark), then `kill-switch clear`. Every proposal goes through the risk engine; failed checks are printed.
 
+## Daily paper run (Phase 5)
+Run on your Mac during market hours. Docker Desktop must be open. One line at a time in Terminal:
+
+```sh
+cd ~/Trading-Platform
+git pull
+read -s "APCA_API_KEY_ID?Key ID: " && export APCA_API_KEY_ID
+read -s "APCA_API_SECRET_KEY?Secret: " && export APCA_API_SECRET_KEY
+./scripts/paper-trade.sh
+```
+
+- The first run creates random local database passwords in `.env` (git-ignored). Do not delete it: the database was created with those passwords.
+- The worker starts with trading off, reconciles, then asks you to type `yes`. Until you do, nothing trades.
+- One line per minute: the reconciliation result, then what the strategy did (`no trade`, `proposal SUBMITTED`, `proposal REJECTED by the risk engine (...)`).
+- `KILL SWITCH SET by ...` means trading stopped by itself. Read the reason, check the Alpaca paper dashboard, then Control-C and start again to re-arm (see "Reconciliation mismatch" if it was a mismatch).
+- Control-C stops the worker. Open day orders expire at the close. The Mac stays awake while it runs (`caffeinate`), but keep the lid open.
+- Strategy rules: ARCHITECTURE "Strategies" and DECISIONS D-050.
+
 ## Paper-account probe (P3-6)
 Read-only check that the Alpaca adapter understands your paper account. It sends only GET requests and never prints keys, account numbers or ids.
 

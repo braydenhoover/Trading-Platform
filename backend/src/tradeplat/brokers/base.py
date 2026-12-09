@@ -19,7 +19,13 @@ from __future__ import annotations
 from datetime import date
 from typing import Protocol
 
-from tradeplat.domain.market import AccountSnapshot, BrokerSnapshot, MarketSession, Quote
+from tradeplat.domain.market import (
+    AccountSnapshot,
+    BrokerSnapshot,
+    DailyBar,
+    MarketSession,
+    Quote,
+)
 from tradeplat.domain.orders import OrderRequest, OrderUpdate
 
 
@@ -64,6 +70,10 @@ class Broker(Protocol):
         ...
 
     def get_quote(self, symbol: str) -> Quote: ...
+
+    def get_daily_bars(self, symbol: str, *, start: date, end: date) -> tuple[DailyBar, ...]:
+        """Completed daily bars with ``start <= session_date <= end``, oldest first."""
+        ...
 
     def get_session(self, day: date) -> MarketSession | None:
         """Regular session for ``day``, or ``None`` if the market is closed that day."""

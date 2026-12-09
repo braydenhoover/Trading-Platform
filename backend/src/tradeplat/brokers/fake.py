@@ -16,6 +16,7 @@ from tradeplat.brokers.base import BrokerError, OrderNotCancelable, OrderRejecte
 from tradeplat.domain.market import (
     AccountSnapshot,
     BrokerSnapshot,
+    DailyBar,
     MarketSession,
     OrderActivity,
     Quote,
@@ -72,6 +73,7 @@ class FakeBroker:
         self.positions: dict[str, tuple[Decimal, Decimal]] = {}  # symbol -> (qty, avg price)
         self.quotes: dict[str, Quote] = {}
         self.sessions: dict[date, MarketSession] = {}
+        self.daily_bars: dict[str, list[DailyBar]] = {}
         self._orders: dict[str, _Order] = {}
         self._next_id = 0
         # Failure injection: the next call to the named method raises this error.
@@ -129,6 +131,11 @@ class FakeBroker:
         if symbol not in self.quotes:
             raise BrokerError(f"no quote for {symbol}")
         return self.quotes[symbol]
+
+    def get_daily_bars(self, symbol: str, *, start: date, end: date) -> tuple[DailyBar, ...]:
+        self._maybe_fail("get_daily_bars")
+        bars = sorted(self.daily_bars.get(symbol, []), key=lambda b: b.session_date)
+        return tuple(b for b in bars if start <= b.session_date <= end)
 
     def get_session(self, day: date) -> MarketSession | None:
         self._maybe_fail("get_session")

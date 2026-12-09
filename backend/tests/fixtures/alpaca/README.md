@@ -11,6 +11,7 @@ from a live paper account. No credentials were used to make them.
 | `positions.json` | Built from the `Position` schema's required fields (the spec has no example). |
 | `snapshot_aapl.json` | Market Data API `GET /v2/stocks/{symbol}/snapshot` example, unchanged. Prices are JSON numbers. |
 | `calendar.json` | Built from the `legacy_calendar_day` schema. |
+| `bars_spy.json` | Market Data API `GET /v2/stocks/{symbol}/bars` example shape (`stock_bars_resp_single`); symbol, dates and prices changed. Daily `t` at midnight New York follows the spec's daily option-bar example (UNVERIFIED for stocks; the probe checks it). |
 
 Spec versions used (fetched 2026-12-09):
 - `https://docs.alpaca.markets/us/openapi/trading-api.json` v2.0.1, sha256 `b7e6c0abc5eb2d385a3f9ce23abca4af17211cbcac5bde4743fcf22435ae5b83`

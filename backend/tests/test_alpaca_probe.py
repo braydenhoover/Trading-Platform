@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,28 @@ def fx(name: str) -> Any:
     return json.loads((FIXTURES / name).read_text())
 
 
+def bars_between(start: str, end: str, hour_utc: int = 5) -> dict[str, Any]:
+    """One bar per weekday, stamped like the spec's daily-bar example (midnight ET)."""
+    day, last = date.fromisoformat(start), date.fromisoformat(end)
+    bars = []
+    while day <= last:
+        if day.weekday() < 5:
+            bars.append(
+                {
+                    "t": f"{day.isoformat()}T{hour_utc:02d}:00:00Z",
+                    "o": 600,
+                    "h": 601,
+                    "l": 599,
+                    "c": 600.5,
+                    "v": 1000,
+                    "n": 10,
+                    "vw": 600.2,
+                }
+            )
+        day += timedelta(days=1)
+    return {"bars": bars, "symbol": "SPY", "next_page_token": None}
+
+
 def handler(sent: list[httpx2.Request], order_lookup_status: int = 404) -> Any:
     def handle(r: httpx2.Request) -> httpx2.Response:
         sent.append(r)
@@ -35,6 +58,8 @@ def handler(sent: list[httpx2.Request], order_lookup_status: int = 404) -> Any:
             body = [fx("order_accepted.json")]
         elif path.endswith("/snapshot"):
             body = {**fx("snapshot_aapl.json"), "symbol": "SPY"}
+        elif path.endswith("/bars"):
+            body = bars_between(r.url.params["start"], r.url.params["end"])
         elif path == "/v2/calendar":
             body = []  # pretend today is a holiday
         elif path == "/v2/clock":
@@ -108,6 +133,24 @@ def test_probe_fails_when_clock_open_but_no_session(keys: None) -> None:
     out = io.StringIO()
     assert probe.main([], out=out, transport=httpx2.MockTransport(handle)) == 1
     assert "[FAIL] calendar" in out.getvalue()
+
+
+def test_probe_fails_when_daily_bars_land_on_weekends(keys: None) -> None:
+    base = handler([])
+
+    def handle(r: httpx2.Request) -> httpx2.Response:
+        if r.url.path.endswith("/bars"):
+            # Stamped at UTC midnight of the previous day: Monday's bar reads as Sunday.
+            body = bars_between(r.url.params["start"], r.url.params["end"])
+            for b in body["bars"]:
+                d = date.fromisoformat(b["t"][:10]) - timedelta(days=1)
+                b["t"] = f"{d.isoformat()}T23:00:00-05:00"
+            return httpx2.Response(200, content=json.dumps(body).encode())
+        return base(r)  # type: ignore[no-any-return]
+
+    out = io.StringIO()
+    assert probe.main([], out=out, transport=httpx2.MockTransport(handle)) == 1
+    assert "[FAIL] daily bars" in out.getvalue()
 
 
 def test_probe_without_keys_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:

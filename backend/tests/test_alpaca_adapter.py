@@ -315,6 +315,57 @@ def test_quote_from_snapshot_is_exact_decimal(server: Server) -> None:
     assert req.url.params["feed"] == "iex"
 
 
+# ---------- daily bars ----------
+
+BARS_PATH = "/v2/stocks/SPY/bars"
+BARS_START, BARS_END = date(2026, 12, 1), date(2026, 12, 8)
+
+
+def test_daily_bars_use_new_york_dates_and_exact_decimals(server: Server) -> None:
+    server.on("GET", BARS_PATH, body=fixture("bars_spy.json"))
+    bars = make(server).get_daily_bars("SPY", start=BARS_START, end=BARS_END)
+    assert [(b.session_date, b.close) for b in bars] == [
+        (date(2026, 12, 7), Decimal("600.12")),
+        (date(2026, 12, 8), Decimal("602.34")),
+    ]
+    params = server.requests[0].url.params
+    assert server.requests[0].url.host == "data.alpaca.markets"
+    assert (params["timeframe"], params["start"], params["end"], params["feed"]) == (
+        "1Day",
+        "2026-12-01",
+        "2026-12-08",
+        "iex",
+    )
+    assert params["adjustment"] == "split"
+
+
+def test_daily_bars_null_list_is_empty(server: Server) -> None:
+    server.on("GET", BARS_PATH, body={"bars": None, "next_page_token": None, "symbol": "SPY"})
+    assert make(server).get_daily_bars("SPY", start=BARS_START, end=BARS_END) == ()
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda b: b.update({"next_page_token": "more"}),  # partial view
+        lambda b: b.update({"symbol": "QQQ"}),
+        lambda b: b["bars"].reverse(),  # out of order
+        lambda b: b["bars"].append(dict(b["bars"][-1])),  # duplicate day
+        lambda b: b["bars"][0].update({"t": "2026-11-20T05:00:00Z"}),  # outside the range
+        lambda b: b["bars"][0].update({"c": 0}),
+        lambda b: b["bars"][0].pop("c"),
+        lambda b: b["bars"][0].update({"t": "2026-12-07"}),  # no time zone
+        lambda b: b.update({"bars": {"SPY": []}}),
+    ],
+)
+def test_daily_bars_fail_closed(server: Server, mutate: Callable[[Any], None]) -> None:
+    body = fixture("bars_spy.json")
+    mutate(body)
+    server.on("GET", BARS_PATH, body=body)
+    with pytest.raises(BrokerDataError):
+        make(server).get_daily_bars("SPY", start=BARS_START, end=BARS_END)
+
+
 def test_decimal_parsing_keeps_every_digit(server: Server) -> None:
     # 0.1 as a float would be 0.1000000000000000055511151231257827...
     raw = json.dumps(fixture("snapshot_aapl.json")).replace("172.51", "172.1000000000000001")

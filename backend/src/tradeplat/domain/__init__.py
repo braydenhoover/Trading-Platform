@@ -4,6 +4,7 @@ from tradeplat.domain.audit import AuditEvent, AuditEventType, AuditRecord
 from tradeplat.domain.market import (
     AccountSnapshot,
     BrokerSnapshot,
+    DailyBar,
     MarketSession,
     OrderActivity,
     Quote,
@@ -27,6 +28,7 @@ __all__ = [
     "AuditRecord",
     "BrokerSnapshot",
     "CheckResult",
+    "DailyBar",
     "Fill",
     "MarketSession",
     "OrderActivity",

@@ -122,3 +122,11 @@ class MarketSession(DomainModel):
         if self.close_at <= self.open_at:
             raise ValueError("session closes before it opens")
         return self
+
+
+class DailyBar(DomainModel):
+    """One completed regular-session day for a symbol: its New York date and closing price."""
+
+    symbol: Symbol
+    session_date: date
+    close: PositiveDecimal

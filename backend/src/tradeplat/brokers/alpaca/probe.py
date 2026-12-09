@@ -21,7 +21,7 @@ import os
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, TextIO
@@ -121,6 +121,31 @@ def run_checks(broker: AlpacaPaperBroker, *, record: Path | None = None) -> list
             f"{age:.0f} s old (stale outside market hours is normal)",
         )
 
+    def daily_bars() -> Result:
+        start, end = today - timedelta(days=45), today - timedelta(days=1)
+        bars = broker.get_daily_bars(PROBE_SYMBOL, start=start, end=end)
+        get(
+            "bars",
+            f"/v2/stocks/{PROBE_SYMBOL}/bars",
+            {
+                "timeframe": "1Day",
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "adjustment": "split",
+                "feed": "iex",
+            },
+            data=True,
+        )
+        weekend = [b for b in bars if b.session_date.weekday() >= 5]
+        ok = len(bars) >= 20 and not weekend
+        last = bars[-1].session_date.isoformat() if bars else "-"
+        detail = f"{len(bars)} {PROBE_SYMBOL} daily bars, last {last}"
+        if weekend:
+            detail += f"; {len(weekend)} dated on a weekend (bar time zone is wrong)"
+        elif len(bars) < 20:
+            detail += "; fewer than the 20 the starter strategy needs"
+        return Result("daily bars (strategy input)", ok, detail)
+
     def calendar() -> Result:
         session = broker.get_session(today)
         get("calendar", "/v2/calendar", {"start": today.isoformat(), "end": today.isoformat()})
@@ -150,6 +175,7 @@ def run_checks(broker: AlpacaPaperBroker, *, record: Path | None = None) -> list
     check("account", account)
     check("positions and orders", positions_and_orders)
     check("quote", quote)
+    check("daily bars (strategy input)", daily_bars)
     check("calendar (YYYY-MM-DD dates, D-037)", calendar)
     check("unknown client_order_id is 404 (D-037)", unknown_order)
     results.append(

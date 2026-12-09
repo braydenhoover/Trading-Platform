@@ -19,7 +19,13 @@ from zoneinfo import ZoneInfo
 from pydantic import ValidationError
 
 from tradeplat.brokers.base import BrokerDataError
-from tradeplat.domain.market import AccountSnapshot, MarketSession, OrderActivity, Quote
+from tradeplat.domain.market import (
+    AccountSnapshot,
+    DailyBar,
+    MarketSession,
+    OrderActivity,
+    Quote,
+)
 from tradeplat.domain.orders import OrderStatus, OrderUpdate, Position
 
 MARKET_TZ = ZoneInfo("America/New_York")
@@ -202,6 +208,42 @@ def parse_snapshot_quote(obj: Mapping[str, Any], *, symbol: str) -> Quote:
         ),
         "quote",
     )
+
+
+def parse_daily_bars(
+    obj: Mapping[str, Any], *, symbol: str, start: date, end: date
+) -> tuple[DailyBar, ...]:
+    """``GET /v2/stocks/{symbol}/bars`` with ``timeframe=1Day``.
+
+    The spec does not say which instant ``t`` names for a daily bar. Its option
+    bar example uses midnight New York (``05:00Z``), so the bar's date is ``t``
+    in New York time. UNVERIFIED for stocks: the probe checks that every bar
+    lands on a weekday, which a UTC-midnight stamp would break (Monday -> Sunday).
+    """
+    if obj.get("symbol") not in (None, symbol):
+        raise BrokerDataError("bars are for a different symbol")
+    if obj.get("next_page_token") is not None:
+        raise BrokerDataError("bars response is paged; refusing a partial view")
+    raw = _get(obj, "bars")
+    if raw is None:
+        raw = []  # Alpaca may send null for an empty range
+    if not isinstance(raw, list):
+        raise BrokerDataError("bars is not a list")
+    bars: list[DailyBar] = []
+    for item in raw:
+        day = _ts(_get(item, "t"), "t").astimezone(MARKET_TZ).date()
+        close = _dec(_get(item, "c"), "c")
+
+        def build(d: date = day, c: Decimal = close) -> DailyBar:
+            return DailyBar(symbol=symbol, session_date=d, close=c)
+
+        bars.append(_validated(build, "bar"))
+    dates = [b.session_date for b in bars]
+    if dates != sorted(set(dates)):
+        raise BrokerDataError("bars are not in strictly increasing date order")
+    if any(d < start or d > end for d in dates):
+        raise BrokerDataError("bar outside the requested range")
+    return tuple(bars)
 
 
 def _hhmm(value: Any, key: str) -> time:
