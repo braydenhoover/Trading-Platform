@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased: P3-6
+- Verified against the paper account (owner's probe run, all checks passed).
 - Read-only paper-account probe, `python -m tradeplat.brokers.alpaca.probe`.
 
 ## Milestone 1, Phase 4

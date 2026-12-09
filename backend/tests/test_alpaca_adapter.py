@@ -152,6 +152,23 @@ def test_account_maps_documented_fields(server: Server) -> None:
     assert a.as_of == NOW
 
 
+def test_margin_buying_power_is_never_used(server: Server) -> None:
+    # Shape of the owner's paper account (P3-6): 4x margin, $400k buying power.
+    body = {
+        **fixture("account.json"),
+        "multiplier": "4",
+        "equity": "100000",
+        "cash": "100000",
+        "buying_power": "400000",
+        "regt_buying_power": "200000",
+        "non_marginable_buying_power": "100000",
+        "long_market_value": "0",
+        "last_equity": "100000",
+    }
+    server.on("GET", "/v2/account", body=body)
+    assert make(server).get_account().settled_cash == Decimal("100000")
+
+
 def test_settled_cash_is_the_lower_of_cash_and_non_marginable(server: Server) -> None:
     body = fixture("account.json")
     body["non_marginable_buying_power"] = "5000"

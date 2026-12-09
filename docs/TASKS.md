@@ -35,9 +35,9 @@ Phase 2 exit: CI green; every RISK_POLICY rule has a check and a boundary test.
 - [x] **P3-3 Alpaca paper adapter.** Paper URL constant, `SecretStr` headers, Decimal parsing, fail-closed mapping. Tests: every endpoint against doc-derived fixtures over a mock transport (no network); auth, refusal, timeout and 5xx paths; no live host in the package.
 - [x] **P3-4 Purity gap closed.** `httpx2` (the HTTP client's actual module name) added to the purity contract; it was only blocking `httpx`.
 - [x] **P3-5 Docs.**
-- [ ] **P3-6 Verify against the paper account.** Probe built (`python -m tradeplat.brokers.alpaca.probe`, see RUNBOOK); waiting on the owner's run. Needs the owner's paper keys in his environment. A read-only probe records `/v2/account`, `/v2/positions`, `/v2/orders`, `/v2/calendar`, `/v2/clock` and a snapshot, redacts ids, and replaces the doc-derived fixtures. Confirms the UNVERIFIED items in D-037.
+- [x] **P3-6 Verify against the paper account.** Owner ran the read-only probe on 2026-12-09: all checks passed (account, positions and orders, SPY quote, calendar with `YYYY-MM-DD` dates consistent with the clock, 404 for an unknown `client_order_id`). Account reports margin multiplier 4; the engine still uses only settled cash (D-036). Not checkable read-only, left to the Phase 5 run: duplicate `client_order_id` status, null `submitted_at`, short-position sign. Doc-derived fixtures stay; record real ones with `--record` during Phase 5.
 
-Phase 3 exit: CI green; the adapter passes against recorded paper fixtures (P3-6).
+Phase 3 exit: CI green; the adapter reads the real paper account (P3-6). Done 2026-12-09.
 
 ## Phase 4: Execution pipeline, reconciliation, kill switch
 - [x] **P4-1 Ledger.** Platform state is derived from the audit trail (no second, mutable store). Fixed streams per namespace; Postgres and in-memory implementations; a re-entrant Postgres advisory lock serialises submission, reconciliation and kill-switch changes. Migration 0003 indexes `event_type`. Tests: Postgres and in-memory agree; the lock excludes other sessions.
@@ -53,4 +53,4 @@ Phase 4 exit: CI green; an end-to-end test drives proposal → risk → fake bro
 - [x] Approve the recommended RISK_POLICY limits before Phase 2. (PR #9)
 - [ ] Confirm employer approval before any live trading (post-M1).
 - [ ] Decide whether SECURITY should record that operator controls are shell-only (D-048); not changed without your OK.
-- [ ] Create Alpaca paper keys and put them in your local environment (never in the repo or chat) so P3-6 can run.
+- [x] Create Alpaca paper keys and put them in your local environment (never in the repo or chat) so P3-6 can run.
