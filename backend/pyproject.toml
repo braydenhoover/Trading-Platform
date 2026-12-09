@@ -73,7 +73,12 @@ no_implicit_optional = true
 
 # Strict on the order path.
 [[tool.mypy.overrides]]
-module = ["tradeplat.risk", "tradeplat.risk.*", "tradeplat.execution", "tradeplat.execution.*"]
+module = [
+    "tradeplat.risk", "tradeplat.risk.*",
+    "tradeplat.execution", "tradeplat.execution.*",
+    "tradeplat.domain", "tradeplat.domain.*",
+    "tradeplat.audit", "tradeplat.audit.*",
+]
 strict = true
 
 # ---------- import-linter ----------
@@ -83,7 +88,33 @@ root_packages = ["tradeplat"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Order path (risk, execution, brokers) never imports AI code"
+name = "Order path (domain, risk, execution, brokers, audit) never imports AI code"
 type = "forbidden"
-source_modules = ["tradeplat.risk", "tradeplat.execution", "tradeplat.brokers"]
+source_modules = [
+    "tradeplat.domain",
+    "tradeplat.risk",
+    "tradeplat.execution",
+    "tradeplat.brokers",
+    "tradeplat.audit",
+]
 forbidden_modules = ["anthropic", "openai", "tradeplat.ai"]
+
+# The domain model and the risk engine are pure: no database, HTTP, framework
+# or broker code. The risk engine sees only domain values passed to it.
+[[tool.importlinter.contracts]]
+name = "Domain model and risk engine are pure (no I/O)"
+type = "forbidden"
+source_modules = ["tradeplat.domain", "tradeplat.risk"]
+forbidden_modules = [
+    "sqlalchemy",
+    "psycopg",
+    "fastapi",
+    "uvicorn",
+    "httpx",
+    "requests",
+    "tradeplat.db",
+    "tradeplat.audit",
+    "tradeplat.api",
+    "tradeplat.brokers",
+    "tradeplat.execution",
+]

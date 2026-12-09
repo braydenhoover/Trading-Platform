@@ -6,30 +6,15 @@ import os
 import secrets
 import subprocess
 import sys
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import ProgrammingError
 
 pytestmark = pytest.mark.integration
 
 BACKEND = Path(__file__).resolve().parents[2]
-
-
-@pytest.fixture(scope="module")
-def app_engine() -> Iterator[Engine]:
-    engine = create_engine(os.environ["DATABASE_URL"])
-    yield engine
-    engine.dispose()
-
-
-@pytest.fixture(scope="module")
-def owner_engine() -> Iterator[Engine]:
-    engine = create_engine(os.environ["MIGRATIONS_DATABASE_URL"])
-    yield engine
-    engine.dispose()
 
 
 def _current_user(conn: Connection) -> str:

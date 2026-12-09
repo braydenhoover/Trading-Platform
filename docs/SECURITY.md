@@ -23,6 +23,11 @@ Implemented in P0-3: `SecretStr` values, sensitive key names, registered exact v
 - `owner`: owns schema `trading`, runs migrations only.
 - `app`: runtime; `USAGE` on the schema, no `CREATE`. Default table privileges are `SELECT, INSERT`. UPDATE/DELETE must be granted per table in a migration. The audit table never gets them.
 
+## Audit table (`trading.audit_event`)
+- `app`: `SELECT`, and `INSERT` on caller-supplied columns only. It cannot set `id` or `recorded_at`, and has no UPDATE, DELETE, TRUNCATE or DDL.
+- Triggers reject UPDATE, DELETE and TRUNCATE for every role, including `owner` and the superuser. Removing that protection takes an explicit migration that drops the trigger, which code review must catch.
+- Payloads are domain models dumped to JSON. They must never hold credentials; settings objects are not domain models and are never audited.
+
 ## Import boundary
 See ARCHITECTURE.
 
