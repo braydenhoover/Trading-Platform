@@ -35,3 +35,6 @@ Format: date, decision, why, consequences.
 - **2026-12-09 D-024 Recommended paper-trading limits adopted as RISK_POLICY defaults** (drafted by Claude at the owner's request, approved by the owner 2026-12-09): allowlist of 10 liquid names, long only, whole shares, no margin; order ≤ min(2% equity, $2,000); position ≤ min(10% equity, $10,000); gross ≤ 50%; ±1% price collar; 09:35–15:55 ET; daily/weekly/peak loss limits of 2%/5%/10% set the kill switch; fail closed on stale quotes (5 s), snapshots (60 s) or reconciliation (5 min).
 - **2026-12-09 D-025 Kill switch never liquidates and starts set.** It blocks new orders and cancels open ones; flattening and clearing are operator actions.
 - **2026-12-09 D-026 Limits live in versioned repo config, not runtime settings.** Loosening needs owner approval on the PR.
+
+## Working agreement
+- **2026-12-09 D-027 No plan sign-off; merge on green CI.** The owner's standing rule: Claude proceeds without waiting for plan approval and merges PRs once CI is green. Changes to live trading, secrets, RISK_POLICY or SECURITY still need the owner's explicit approval first.

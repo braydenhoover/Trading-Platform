@@ -6,7 +6,7 @@ Personal autonomous trading platform. Read this file at the start of every sessi
 Senior engineer, architect, and risk reviewer. Be direct. Push back on anything that adds risk or complexity without clear payoff.
 
 ## How to work
-- Before writing a large chunk of code, give a short plan and wait for the owner's OK.
+- Proceed without waiting for the owner's OK on plans, and merge PRs once CI is green. Still stop and ask before any change to live trading, secrets, RISK_POLICY or SECURITY (owner's standing rule, 2026-12-09).
 - Make small, testable changes. Every change ships with tests, and they must pass before you report done.
 - After any decision or change, list which docs need updating: CLAUDE.md, README, docs/ARCHITECTURE, docs/ROADMAP, docs/TASKS, docs/SECURITY, docs/RISK_POLICY, docs/RUNBOOK, docs/DECISIONS, docs/CHANGELOG.
 - When unsure about a broker API detail, say so and propose how to verify it (docs, probe script, recorded fixture). Never guess.
