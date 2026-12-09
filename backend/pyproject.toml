@@ -77,6 +77,7 @@ no_implicit_optional = true
 module = [
     "tradeplat.risk", "tradeplat.risk.*",
     "tradeplat.execution", "tradeplat.execution.*",
+    "tradeplat.strategy", "tradeplat.strategy.*",
     "tradeplat.domain", "tradeplat.domain.*",
     "tradeplat.audit", "tradeplat.audit.*",
     "tradeplat.brokers", "tradeplat.brokers.*",
@@ -90,10 +91,12 @@ root_packages = ["tradeplat"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Order path (domain, risk, execution, brokers, audit, ops) never imports AI code"
+# Order path: domain, risk, execution, brokers, audit, ops and strategy.
+name = "Order path never imports AI code"
 type = "forbidden"
 source_modules = [
     "tradeplat.ops",
+    "tradeplat.strategy",
     "tradeplat.domain",
     "tradeplat.risk",
     "tradeplat.execution",
@@ -105,9 +108,9 @@ forbidden_modules = ["anthropic", "openai", "tradeplat.ai"]
 # The domain model and the risk engine are pure: no database, HTTP, framework
 # or broker code. The risk engine sees only domain values passed to it.
 [[tool.importlinter.contracts]]
-name = "Domain model and risk engine are pure (no I/O)"
+name = "Domain model, risk engine and strategies are pure (no I/O)"
 type = "forbidden"
-source_modules = ["tradeplat.domain", "tradeplat.risk"]
+source_modules = ["tradeplat.domain", "tradeplat.risk", "tradeplat.strategy"]
 forbidden_modules = [
     "sqlalchemy",
     "psycopg",

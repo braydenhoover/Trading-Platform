@@ -2,6 +2,7 @@
 
 P0-6: the order path cannot import AI code.
 P1-4: the domain model and the risk engine cannot import I/O code.
+P5-1: strategies are pure too, and never import AI code.
 
 Runs import-linter against the real tree (must pass) and against a temporary
 copy with a planted forbidden import in each guarded package (must fail).
@@ -20,10 +21,10 @@ import pytest
 BACKEND = Path(__file__).resolve().parents[1]
 LINT_IMPORTS = Path(sys.executable).with_name("lint-imports")
 
-GUARDED = ["domain", "risk", "execution", "brokers", "audit"]
+GUARDED = ["domain", "risk", "execution", "brokers", "audit", "strategy"]
 FORBIDDEN = ["import anthropic", "from openai import OpenAI", "from tradeplat import ai"]
 
-PURE = ["domain", "risk"]
+PURE = ["domain", "risk", "strategy"]
 IMPURE = [
     "import sqlalchemy",
     "import psycopg",

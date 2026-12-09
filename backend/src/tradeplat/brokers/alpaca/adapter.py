@@ -23,6 +23,7 @@ from tradeplat.brokers.alpaca.mapping import (
     MARKET_TZ,
     parse_account,
     parse_calendar,
+    parse_daily_bars,
     parse_order_activity,
     parse_order_update,
     parse_position,
@@ -37,7 +38,13 @@ from tradeplat.brokers.base import (
     OrderRejected,
 )
 from tradeplat.config import Settings
-from tradeplat.domain.market import AccountSnapshot, BrokerSnapshot, MarketSession, Quote
+from tradeplat.domain.market import (
+    AccountSnapshot,
+    BrokerSnapshot,
+    DailyBar,
+    MarketSession,
+    Quote,
+)
 from tradeplat.domain.orders import OrderRequest, OrderUpdate
 from tradeplat.domain.types import Symbol
 
@@ -182,6 +189,25 @@ class AlpacaPaperBroker:
     def get_quote(self, symbol: Symbol) -> Quote:
         obj = self._get(self._data, f"/v2/stocks/{symbol}/snapshot", {"feed": self._feed})
         return parse_snapshot_quote(obj, symbol=symbol)
+
+    def get_daily_bars(self, symbol: Symbol, *, start: date, end: date) -> tuple[DailyBar, ...]:
+        if end < start:
+            raise BrokerDataError("end is before start")
+        obj = self._get(
+            self._data,
+            f"/v2/stocks/{symbol}/bars",
+            {
+                "timeframe": "1Day",
+                # Start and end are inclusive and accept YYYY-MM-DD (market-data spec v1.1).
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "adjustment": "split",
+                "feed": self._feed,
+                "sort": "asc",
+                "limit": "1000",
+            },
+        )
+        return parse_daily_bars(obj, symbol=symbol, start=start, end=end)
 
     def get_session(self, day: date) -> MarketSession | None:
         fetched_at = self._clock()

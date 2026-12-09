@@ -1,7 +1,8 @@
 """Phase 2: the risk engine is pure. No clock reads, randomness, files, or network.
 
 import-linter already forbids I/O packages. This catches standard-library escape
-hatches it cannot see, by scanning the source of ``tradeplat.risk``.
+hatches it cannot see, by scanning the source of ``tradeplat.risk`` and, since
+Phase 5, ``tradeplat.strategy`` (strategies are pure deciders too).
 """
 
 from __future__ import annotations
@@ -10,8 +11,9 @@ import ast
 from pathlib import Path
 
 import tradeplat.risk
+import tradeplat.strategy
 
-RISK_DIR = Path(tradeplat.risk.__file__).parent
+PURE_DIRS = [Path(str(m.__file__)).parent for m in (tradeplat.risk, tradeplat.strategy)]
 
 # `time` module calls are covered by FORBIDDEN_MODULES; datetime.time(9, 35) is fine.
 FORBIDDEN_CALLS = {"now", "utcnow", "today", "monotonic", "perf_counter", "open", "getenv"}
@@ -35,8 +37,8 @@ FORBIDDEN_MODULES = {
 
 
 def _sources() -> list[Path]:
-    files = sorted(RISK_DIR.glob("*.py"))
-    assert files
+    files = [f for d in PURE_DIRS for f in sorted(d.glob("*.py"))]
+    assert all(any(f.parent == d for f in files) for d in PURE_DIRS)
     return files
 
 

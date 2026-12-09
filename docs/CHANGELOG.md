@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: Phase 5 starter strategy
+- P5-1: `tradeplat.strategy.spy_trend`, a pure SPY trend strategy (D-050); `DailyBar` and `Broker.get_daily_bars` (Alpaca bars endpoint, fake broker) (D-051); probe checks daily bars.
+- P5-2: `StrategyRunner`; `ops run --strategy spy_trend --ask-to-arm` with plain-language status lines (D-049).
+- P5-3: `scripts/paper-trade.sh` starts the database, migrates and runs the worker on the owner's computer.
+- P5-4: docs.
+
 ## Unreleased: P3-6
 - Verified against the paper account (owner's probe run, all checks passed).
 - Read-only paper-account probe, `python -m tradeplat.brokers.alpaca.probe`.

@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: Phase 3 (broker adapters). Expanded as Milestone 1 phases land.
+> Status: Phase 5 (paper run). Expanded as Milestone 1 phases land.
 
 ## Overview
 Proposal → deterministic risk engine → broker adapter → broker, with every step written to an append-only audit trail. The broker is the source of truth.
@@ -15,6 +15,7 @@ Proposal → deterministic risk engine → broker adapter → broker, with every
 - `tradeplat.risk`: pure, fail-closed risk engine (Phase 2). See "Risk engine" below.
 - `tradeplat.execution`: pipeline, reconciliation, kill switch (Phase 4).
 - `tradeplat.brokers`: adapter interface, fake broker, Alpaca paper adapter (Phase 3). See "Broker adapters" below.
+- `tradeplat.strategy`: pure, deterministic strategies that only propose (Phase 5). See "Strategies" below.
 - `tradeplat.ai`: reserved for M2, empty.
 
 ## Order path
@@ -32,7 +33,13 @@ All platform state is read back from the audit trail (D-041); there is no mutabl
 - **Risk state** (`state.build_risk_state`): kill switch; last reconciliation (voided by a later mismatch); start-of-day, start-of-week and peak equity from `equity.marked`; submit-failure and losing-round-trip counts since the last operator clear (D-044).
 - **Reconciliation** (`reconcile.reconcile`): broker snapshot, account and every tracked order vs the last pass plus orders sent since. Unknown orders, vanished orders, decreasing fills, short positions or a position change not explained by our fills are a mismatch (after one retry) → audit + kill switch. A pass records order updates, closed round trips (average-cost realised P&L), today's equity mark and the new baseline (D-047).
 - **Kill switch** (`kill_switch`): default set; set audits first, then cancels open orders; operator-only clear after a fresh pass (D-042).
-- **Operator CLI and worker** (`tradeplat.ops`): shell-only, no HTTP surface (D-048).
+- **Operator CLI and worker** (`tradeplat.ops`): shell-only, no HTTP surface (D-048). `run --ask-to-arm` lets the human at the worker's terminal arm trading after the first passing reconciliation (D-049).
+
+## Strategies (Phase 5)
+A strategy is a pure function from a `MarketView` (session, quote, daily bars, account, positions and orders) to at most one `Intent`. It holds no broker handle and never reads the clock. `execution.strategy_runner.StrategyRunner` reads the inputs, calls the strategy, and turns an intent into an `OrderProposal` (`proposed_by=strategy:<name>`) that goes through `handle_proposal` like any other proposal, so the risk engine still decides. The runner skips while the kill switch is set or reconciliation is stale, and waits 15 minutes after a rejection. The worker runs it after each passing reconciliation.
+
+- `spy_trend` (D-050): SPY vs its 20-day average of daily closes, ±0.5% band; buy at the ask sized to min(1.5% of equity, $1,500), sell the whole position at the bid; 09:45 ET to 30 minutes before the close; at most one buy and one sell a day; nothing while an SPY order is open.
+- Daily bars come from `Broker.get_daily_bars` (Alpaca `GET /v2/stocks/{symbol}/bars`, `1Day`, IEX, split-adjusted, D-051).
 
 ## Risk engine
 `tradeplat.risk.assess(proposal, inputs, now=...)` returns a `RiskAssessment`: a `RiskDecision` plus `kill_switch_reasons`.
@@ -72,8 +79,8 @@ Table `trading.audit_event`: `id` (identity, total order), `event_id` (uuid, uni
 
 ## Import boundary
 Enforced by import-linter in CI:
-- `domain`, `risk`, `execution`, `brokers` and `audit` never import `anthropic`, `openai` or `tradeplat.ai`.
-- `domain` and `risk` are pure: they never import `sqlalchemy`, `psycopg`, `fastapi`, `uvicorn`, HTTP clients, or `tradeplat.db`/`audit`/`api`/`brokers`/`execution`.
+- `domain`, `risk`, `execution`, `brokers`, `audit`, `ops` and `strategy` never import `anthropic`, `openai` or `tradeplat.ai`.
+- `domain`, `risk` and `strategy` are pure: they never import `sqlalchemy`, `psycopg`, `fastapi`, `uvicorn`, HTTP clients, or `tradeplat.db`/`audit`/`api`/`brokers`/`execution`.
 
 ## Data store
 Postgres (TimescaleDB image). Schema `trading`, owned by `owner`; runtime as `app`. See SECURITY.
