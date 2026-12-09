@@ -25,6 +25,7 @@ class AuditEventType(StrEnum):
     RECONCILIATION_MISMATCH = "reconciliation.mismatch"
     KILL_SWITCH_SET = "kill_switch.set"
     KILL_SWITCH_CLEARED = "kill_switch.cleared"
+    KILL_SWITCH_ORDERS_CANCELED = "kill_switch.orders_canceled"
 
 
 def _reject_floats(value: Any, path: str = "payload") -> None:

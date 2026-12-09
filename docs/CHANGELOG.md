@@ -1,5 +1,9 @@
 # Changelog
 
+## Milestone 1, Phase 4
+- P4-1: audit-backed ledger (Postgres and in-memory), advisory lock, migration 0003 (`event_type` index).
+- P4-2: kill switch: default set, audited set with order cancel, operator-only clear after a fresh passing reconciliation.
+
 ## Milestone 1, Phase 3
 - P3-1: `Broker` interface and error contract.
 - P3-2: in-memory `FakeBroker`.
