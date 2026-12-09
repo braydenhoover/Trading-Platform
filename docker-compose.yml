@@ -1,0 +1,44 @@
+# Local paper-trading stack. Passwords come from your shell or a local .env
+# file that Compose reads for ${...} interpolation (the app itself never reads
+# .env). Variable names are in .env.example.
+name: tradeplat
+
+x-db-urls: &db-urls
+  DATABASE_URL: postgresql+psycopg://app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/trading
+  MIGRATIONS_DATABASE_URL: postgresql+psycopg://owner:${OWNER_DB_PASSWORD:?set OWNER_DB_PASSWORD}@db:5432/trading
+
+services:
+  db:
+    image: timescale/timescaledb:2.32.2-pg17
+    environment:
+      POSTGRES_DB: trading
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      OWNER_DB_PASSWORD: ${OWNER_DB_PASSWORD:?set OWNER_DB_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+    volumes:
+      - ./docker/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"   # localhost only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d trading"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: applies Alembic migrations as the owner role, then exits.
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    environment:
+      <<: *db-urls
+      TRADING_MODE: paper
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
