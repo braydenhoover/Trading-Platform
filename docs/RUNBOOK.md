@@ -48,6 +48,16 @@ uv run python -m tradeplat.ops propose --symbol AAPL --side buy --qty 10 --limit
 ```
 Arming for the day: start the worker, wait for a passing reconciliation (it also records today's equity mark), then `kill-switch clear`. Every proposal goes through the risk engine; failed checks are printed.
 
+## Paper-account probe (P3-6)
+Read-only check that the Alpaca adapter understands your paper account. It sends only GET requests and never prints keys, account numbers or ids.
+
+```sh
+# in a shell where APCA_API_KEY_ID and APCA_API_SECRET_KEY (or the ALPACA_ names) are exported
+cd backend
+uv run python -m tradeplat.brokers.alpaca.probe
+```
+Each line reads PASS, FAIL or INFO; exit code 0 means all passed. `--record DIR` also writes the raw responses with ids redacted, for replacing the doc-derived fixtures.
+
 ## Reconciliation mismatch
 A mismatch is audited as `reconciliation.mismatch` with the list of issues and sets the switch. Typical causes: an order placed outside the platform (for example in the Alpaca dashboard), a position changed by hand, or a fill the platform did not see.
 

@@ -35,7 +35,7 @@ Phase 2 exit: CI green; every RISK_POLICY rule has a check and a boundary test.
 - [x] **P3-3 Alpaca paper adapter.** Paper URL constant, `SecretStr` headers, Decimal parsing, fail-closed mapping. Tests: every endpoint against doc-derived fixtures over a mock transport (no network); auth, refusal, timeout and 5xx paths; no live host in the package.
 - [x] **P3-4 Purity gap closed.** `httpx2` (the HTTP client's actual module name) added to the purity contract; it was only blocking `httpx`.
 - [x] **P3-5 Docs.**
-- [ ] **P3-6 Verify against the paper account.** Needs the owner's paper keys in his environment. A read-only probe records `/v2/account`, `/v2/positions`, `/v2/orders`, `/v2/calendar`, `/v2/clock` and a snapshot, redacts ids, and replaces the doc-derived fixtures. Confirms the UNVERIFIED items in D-037.
+- [ ] **P3-6 Verify against the paper account.** Probe built (`python -m tradeplat.brokers.alpaca.probe`, see RUNBOOK); waiting on the owner's run. Needs the owner's paper keys in his environment. A read-only probe records `/v2/account`, `/v2/positions`, `/v2/orders`, `/v2/calendar`, `/v2/clock` and a snapshot, redacts ids, and replaces the doc-derived fixtures. Confirms the UNVERIFIED items in D-037.
 
 Phase 3 exit: CI green; the adapter passes against recorded paper fixtures (P3-6).
 
