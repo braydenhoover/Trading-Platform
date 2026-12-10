@@ -30,6 +30,7 @@ Every value below is a **recommended default (RD)** with the reason for it. Loos
 | Rule | Value | Reason |
 |---|---|---|
 | Max position per symbol | 20% of equity or $20,000 (was 10% / $10,000) | One bad name still cannot sink the account. |
+| Cash sweep position (`SGOV` only) | 35% of equity or $35,000 (owner-approved 2026-12-10, D-057) | SGOV holds 0-3 month US Treasury bills and barely moves; it parks cash that is not in stocks. The order cap, gross cap and every other check still apply. |
 | Max gross exposure | 90% of equity (was 50%) | At least 10% stays in cash. Still no margin. |
 | Max open positions | 10 (was 8) | Caps how many stocks are held at once now that there is no symbol list. |
 | Margin | None. Buys must be covered by settled cash, not margin buying power. | Leverage multiplies losses; not needed to test the pipeline. |

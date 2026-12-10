@@ -347,7 +347,7 @@ def _max_position(ctx: _Ctx) -> str:
     if not ctx.is_buy:
         return "not applicable to sells"
     lim = ctx.limits
-    cap = min(ctx.equity * lim.max_position_pct_equity, lim.max_position_notional)
+    cap = lim.position_cap(ctx.p.symbol, ctx.equity)
     held = max(ctx.broker.position_quantity(ctx.p.symbol), Decimal(0)) * ctx.reference
     total = held + ctx.open_buy_notional(ctx.p.symbol) + ctx.notional
     if total > cap:

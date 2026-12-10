@@ -24,6 +24,7 @@ from tradeplat.execution.reconcile import reconcile
 from tradeplat.execution.strategy_runner import CoreMomentumRunner, MomentumRunner, SpyTrendRunner
 from tradeplat.ops import Context, main, run_worker
 from tradeplat.strategy import MOMENTUM, SPY_TREND
+from tradeplat.strategy.cash_sweep import CASH_SWEEP
 from tradeplat.strategy.core_hold import CORE_HOLD
 
 D = Decimal
@@ -336,6 +337,35 @@ def test_core_momentum_trades_momentum_once_the_core_is_built(
     core = {p.symbol for p in broker.get_broker_snapshot().positions} - {"AAPL", "MSFT"}
     assert core == {"SPY", "QQQ", "DIA", "IWM"}
     assert broker.get_account().long_market_value >= D("47000")
+
+
+def test_core_momentum_parks_spare_cash_in_sgov_within_limits(
+    ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
+) -> None:
+    """D-057: after the core and momentum, spare cash goes to SGOV, inside every cap."""
+    _momentum_market(broker, clock)
+    _core_quotes(broker, clock)
+    set_quote(broker, "SGOV", "100.49", "100.51", clock.now)
+    arm(ledger, clock)
+    runner = CoreMomentumRunner()
+    actors: list[str] = []
+    for _ in range(40):
+        result = runner.run_once(ledger, broker, clock=clock)
+        tick(clock, broker, 61)
+        arm(ledger, clock)
+        if result == "hold":
+            continue
+        assert isinstance(result, PipelineResult), result
+        assert result.outcome == "submitted", result.decision.checks
+        actors.append(ledger.of_type(AuditEventType.PROPOSAL_RECEIVED)[-1].actor)
+        last = broker.get_broker_snapshot().orders[-1]
+        broker.fill(last.client_order_id, last.quantity, last.limit_price)
+    assert CASH_SWEEP in actors
+    assert actors.index(CASH_SWEEP) > actors.index(MOMENTUM)  # sweep parks what is left
+    account = broker.get_account()
+    sgov = broker.get_broker_snapshot().position_quantity("SGOV") * D("100.50")
+    assert D("20000") < sgov <= D("33250")
+    assert account.long_market_value <= account.equity * D("0.85")  # reserve kept free
 
 
 def test_momentum_position_is_carried_overnight_and_exits_next_morning(

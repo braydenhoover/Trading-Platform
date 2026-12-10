@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased: Cash sweep
+- SGOV with its own 35% / $35,000 position cap (D-057, owner-approved); `cash_sweep` strategy parks spare cash in SGOV and sells it to fund trades, run by `core_momentum`.
+
 ## Unreleased: Overnight holding
 - `momentum` holds positions overnight and exits on its own signal (D-056); signal uses regular-hours bars from the last 5 days; intraday bars `limit` 10,000.
 ## Unreleased: Instrument universe

@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from datetime import time, timedelta
 from decimal import Decimal
+from typing import Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
-from tradeplat.domain.types import DomainModel, PositiveDecimal
+from tradeplat.domain.types import DomainModel, PositiveDecimal, Symbol
 
 
 class RiskLimits(DomainModel):
@@ -31,6 +32,10 @@ class RiskLimits(DomainModel):
     max_position_notional: PositiveDecimal
     max_gross_exposure_pct_equity: PositiveDecimal
     max_open_positions: int = Field(gt=0)
+    # One cash-sweep symbol (a Treasury bill ETF) may have its own position cap (D-057).
+    cash_sweep_symbol: Symbol | None = None
+    cash_sweep_max_position_pct_equity: PositiveDecimal | None = None
+    cash_sweep_max_position_notional: PositiveDecimal | None = None
 
     # Orders
     max_order_pct_equity: PositiveDecimal
@@ -64,6 +69,26 @@ class RiskLimits(DomainModel):
     # Anything further ahead is treated as bad data and rejected.
     max_clock_skew: timedelta
 
+    @model_validator(mode="after")
+    def _sweep_is_complete(self) -> Self:
+        caps = (self.cash_sweep_max_position_pct_equity, self.cash_sweep_max_position_notional)
+        if self.cash_sweep_symbol is None:
+            if any(c is not None for c in caps):
+                raise ValueError("cash sweep caps set without a cash sweep symbol")
+        elif any(c is None for c in caps):
+            raise ValueError("cash sweep symbol needs both caps")
+        return self
+
+    def position_cap(self, symbol: str, equity: Decimal) -> Decimal:
+        """Largest position allowed in ``symbol``, in dollars."""
+        pct, notional = (
+            self.cash_sweep_max_position_pct_equity,
+            self.cash_sweep_max_position_notional,
+        )
+        if symbol == self.cash_sweep_symbol and pct is not None and notional is not None:
+            return min(equity * pct, notional)
+        return min(equity * self.max_position_pct_equity, self.max_position_notional)
+
 
 PAPER_LIMITS = RiskLimits(
     # NYSE, Nasdaq, NYSE Arca (Alpaca sends ARCA or NYSEARCA), NYSE American (AMEX),
@@ -92,6 +117,9 @@ PAPER_LIMITS = RiskLimits(
     max_position_notional=Decimal("20000"),
     max_gross_exposure_pct_equity=Decimal("0.90"),
     max_open_positions=10,
+    cash_sweep_symbol="SGOV",
+    cash_sweep_max_position_pct_equity=Decimal("0.35"),
+    cash_sweep_max_position_notional=Decimal("35000"),
     max_order_pct_equity=Decimal("0.05"),
     max_order_notional=Decimal("5000"),
     max_shares_per_order=Decimal("1000"),
