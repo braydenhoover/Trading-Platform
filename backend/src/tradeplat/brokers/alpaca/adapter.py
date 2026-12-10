@@ -22,6 +22,7 @@ from pydantic import SecretStr, ValidationError
 from tradeplat.brokers.alpaca.mapping import (
     MARKET_TZ,
     parse_account,
+    parse_asset,
     parse_calendar,
     parse_daily_bars,
     parse_intraday_bars,
@@ -41,6 +42,7 @@ from tradeplat.brokers.base import (
 from tradeplat.config import Settings
 from tradeplat.domain.market import (
     AccountSnapshot,
+    Asset,
     BrokerSnapshot,
     DailyBar,
     IntradayBar,
@@ -187,6 +189,10 @@ class AlpacaPaperBroker:
         except ValidationError:
             # Duplicate symbols or ids across the lists the broker returned.
             raise BrokerDataError("inconsistent positions or orders") from None
+
+    def get_asset(self, symbol: Symbol) -> Asset:
+        obj = self._get(self._trading, f"/v2/assets/{symbol}")
+        return parse_asset(obj, symbol=symbol, as_of=self._clock())
 
     def get_quote(self, symbol: Symbol) -> Quote:
         obj = self._get(self._data, f"/v2/stocks/{symbol}/snapshot", {"feed": self._feed})

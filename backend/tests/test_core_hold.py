@@ -82,8 +82,7 @@ def order(symbol: str, at: datetime, *, is_open: bool = False) -> OrderActivity:
 
 def test_weights_are_half_the_account_and_inside_the_policy() -> None:
     assert sum(w for _, w in CORE_WEIGHTS) == D("0.50")
-    for sym, w in CORE_WEIGHTS:
-        assert sym in PAPER_LIMITS.allowlist
+    for _, w in CORE_WEIGHTS:
         assert w < PAPER_LIMITS.max_position_pct_equity
 
 

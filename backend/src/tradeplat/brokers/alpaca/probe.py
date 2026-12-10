@@ -33,6 +33,8 @@ from pydantic import SecretStr
 from tradeplat.brokers.alpaca.adapter import AlpacaPaperBroker
 from tradeplat.brokers.alpaca.mapping import MARKET_TZ
 from tradeplat.brokers.base import BrokerError
+from tradeplat.risk.engine import instrument_problem
+from tradeplat.risk.limits import PAPER_LIMITS
 
 PROBE_SYMBOL = "SPY"
 _REDACT = frozenset(
@@ -121,6 +123,18 @@ def run_checks(broker: AlpacaPaperBroker, *, record: Path | None = None) -> list
             f"{age:.0f} s old (stale outside market hours is normal)",
         )
 
+    def asset() -> Result:
+        # The risk engine's instrument rule (D-058) reads these fields; confirm them live.
+        found = []
+        for sym in (PROBE_SYMBOL, "AAPL"):
+            a = broker.get_asset(sym)
+            get(f"asset_{sym}", f"/v2/assets/{sym}")
+            problem = instrument_problem(a, PAPER_LIMITS)
+            if problem is not None:
+                return Result("asset (exchange rule)", False, problem)
+            found.append(f"{sym} {a.asset_class} on {a.exchange}")
+        return Result("asset (exchange rule)", True, ", ".join(found))
+
     def daily_bars() -> Result:
         start, end = today - timedelta(days=45), today - timedelta(days=1)
         bars = broker.get_daily_bars(PROBE_SYMBOL, start=start, end=end)
@@ -190,6 +204,7 @@ def run_checks(broker: AlpacaPaperBroker, *, record: Path | None = None) -> list
     check("account", account)
     check("positions and orders", positions_and_orders)
     check("quote", quote)
+    check("asset (exchange rule)", asset)
     check("daily bars (strategy input)", daily_bars)
     check("5-minute bars (momentum input)", intraday_bars)
     check("calendar (YYYY-MM-DD dates, D-037)", calendar)

@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from tradeplat.brokers.base import BrokerError, OrderNotCancelable, OrderRejected
 from tradeplat.domain.market import (
     AccountSnapshot,
+    Asset,
     BrokerSnapshot,
     DailyBar,
     IntradayBar,
@@ -73,6 +74,9 @@ class FakeBroker:
         self.previous_close_equity: Decimal | None = cash
         self.positions: dict[str, tuple[Decimal, Decimal]] = {}  # symbol -> (qty, avg price)
         self.quotes: dict[str, Quote] = {}
+        # Asset metadata by symbol. A symbol not listed reads as an active, tradable
+        # Nasdaq common stock, so tests only list the assets they care about.
+        self.assets: dict[str, Asset] = {}
         self.sessions: dict[date, MarketSession] = {}
         self.daily_bars: dict[str, list[DailyBar]] = {}
         self.intraday_bars: dict[str, list[IntradayBar]] = {}
@@ -127,6 +131,21 @@ class FakeBroker:
             if q != 0
         )
         return BrokerSnapshot(positions=positions, orders=orders, as_of=now)
+
+    def get_asset(self, symbol: str) -> Asset:
+        self._maybe_fail("get_asset")
+        known = self.assets.get(symbol)
+        if known is not None:
+            return known.model_copy(update={"as_of": self._clock()})
+        return Asset(
+            symbol=symbol,
+            name=f"{symbol} Inc. Common Stock",
+            asset_class="us_equity",
+            exchange="NASDAQ",
+            status="active",
+            tradable=True,
+            as_of=self._clock(),
+        )
 
     def get_quote(self, symbol: str) -> Quote:
         self._maybe_fail("get_quote")

@@ -15,6 +15,7 @@ from tests.harness import (
     mark_equity,
     pass_reconciliation,
     proposal,
+    set_quote,
     tick,
 )
 from tradeplat.brokers import BrokerError, BrokerUnavailable, OrderRejected
@@ -91,7 +92,9 @@ def test_kill_switch_set_by_default_rejects(broker: FakeBroker, clock: Clock) ->
 def test_rejected_proposal_is_audited_and_not_sent(
     ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
 ) -> None:
-    p = proposal(clock, symbol="TSLA")  # not on the allowlist
+    p = proposal(clock)
+    otc = broker.get_asset(p.symbol).model_copy(update={"exchange": "OTC"})
+    broker.assets[p.symbol] = otc  # not a major exchange
     result = handle_proposal(ledger, broker, p, clock=clock)
     assert result.outcome == "rejected"
     assert _types(ledger, p.proposal_id) == [
@@ -310,3 +313,29 @@ def test_end_to_end_buy_fill_then_sell(
     tick(clock, broker, 1)
     sell = proposal(clock, side=Side.SELL, price="187.25")
     assert handle_proposal(ledger, broker, sell, clock=clock).outcome == "submitted"
+
+
+def test_asset_read_failure_rejects_fail_closed(
+    ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
+) -> None:
+    broker.fail_next["get_asset"] = BrokerUnavailable("assets endpoint down")
+    p = proposal(clock)
+    result = handle_proposal(ledger, broker, p, clock=clock)
+    assert result.outcome == "rejected"
+    failed = {c.name: c.detail for c in result.decision.checks if not c.passed}
+    assert failed == {
+        "asset_fresh": "missing input: asset metadata",
+        "symbol_allowed": "missing input: asset metadata",
+    }
+    assert broker.get_order(str(p.proposal_id)) is None
+
+
+def test_any_major_exchange_stock_is_tradable_without_a_list(
+    ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
+) -> None:
+    set_quote(broker, "ZZZZ", "49.95", "50.05", clock.now)
+    p = proposal(clock, symbol="ZZZZ", qty="1", price="50.05")
+    result = handle_proposal(ledger, broker, p, clock=clock)
+    assert result.outcome == "submitted", [
+        (c.name, c.detail) for c in result.decision.checks if not c.passed
+    ]

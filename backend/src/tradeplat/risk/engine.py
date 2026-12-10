@@ -11,13 +11,14 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from tradeplat.domain.market import AccountSnapshot, BrokerSnapshot, MarketSession, Quote
+from tradeplat.domain.market import AccountSnapshot, Asset, BrokerSnapshot, MarketSession, Quote
 from tradeplat.domain.orders import CheckResult, OrderProposal, RiskDecision
 from tradeplat.domain.types import DomainModel, Side
 from tradeplat.risk.inputs import RiskInputs, RiskState
@@ -69,6 +70,13 @@ class _Ctx:
         if quote.symbol != self.p.symbol:
             raise _Fail(f"quote is for {quote.symbol}, not {self.p.symbol}")
         return quote
+
+    @property
+    def asset(self) -> Asset:
+        asset = _need(self.inputs.asset, "asset metadata")
+        if asset.symbol != self.p.symbol:
+            raise _Fail(f"asset metadata is for {asset.symbol}, not {self.p.symbol}")
+        return asset
 
     @property
     def session(self) -> MarketSession:
@@ -133,6 +141,10 @@ def _positions_fresh(ctx: _Ctx) -> str:
 
 def _quote_fresh(ctx: _Ctx) -> str:
     return _fresh(ctx, ctx.quote.as_of, ctx.limits.max_quote_age)
+
+
+def _asset_fresh(ctx: _Ctx) -> str:
+    return _fresh(ctx, ctx.asset.as_of, ctx.limits.max_asset_age)
 
 
 def _reconciliation_fresh(ctx: _Ctx) -> str:
@@ -205,10 +217,29 @@ def _submit_failures(ctx: _Ctx) -> str:
 # ---------- instrument and order shape ----------
 
 
+def instrument_problem(asset: Asset, limits: RiskLimits) -> str | None:
+    """Why ``asset`` is outside the instrument universe (D-058), or None if it is inside.
+
+    Inside means: an active, tradable US equity listed on a major exchange whose
+    name matches no excluded pattern (leveraged/inverse funds, warrants and so on).
+    """
+    if asset.asset_class != "us_equity":
+        return f"{asset.symbol} is class {asset.asset_class!r}, not us_equity"
+    if asset.status != "active" or not asset.tradable:
+        return f"{asset.symbol} is not active and tradable"
+    if asset.exchange not in limits.allowed_exchanges:
+        return f"{asset.symbol} is listed on {asset.exchange!r}, not a major exchange"
+    for pattern in limits.excluded_name_patterns:
+        if re.search(pattern, asset.name, flags=re.IGNORECASE):
+            return f"{asset.symbol} name {asset.name!r} matches excluded pattern {pattern!r}"
+    return None
+
+
 def _symbol_allowed(ctx: _Ctx) -> str:
-    if ctx.p.symbol not in ctx.limits.allowlist:
-        raise _Fail(f"{ctx.p.symbol} is not on the allowlist")
-    return ctx.p.symbol
+    problem = instrument_problem(ctx.asset, ctx.limits)
+    if problem is not None:
+        raise _Fail(problem)
+    return f"{ctx.asset.symbol} on {ctx.asset.exchange}"
 
 
 def _limit_day_only(ctx: _Ctx) -> str:
@@ -415,6 +446,7 @@ CHECKS: tuple[tuple[str, Callable[[_Ctx], str]], ...] = (
     ("account_fresh", _account_fresh),
     ("positions_fresh", _positions_fresh),
     ("quote_fresh", _quote_fresh),
+    ("asset_fresh", _asset_fresh),
     ("reconciliation_fresh", _reconciliation_fresh),
     ("calendar_current", _calendar_current),
     ("daily_loss_limit", _daily_loss),

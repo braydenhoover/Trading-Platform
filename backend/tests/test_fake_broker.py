@@ -144,6 +144,7 @@ def test_proposal_to_fill_through_the_risk_engine(broker: FakeBroker) -> None:
         account=acct,
         broker=broker.get_broker_snapshot(),
         quote=broker.get_quote("AAPL"),
+        asset=broker.get_asset("AAPL"),
         session=broker.get_session(date(2026, 12, 9)),
         state=RiskState(
             kill_switch_set=False,
@@ -169,3 +170,18 @@ def test_proposal_to_fill_through_the_risk_engine(broker: FakeBroker) -> None:
         now=NOW + timedelta(seconds=5),
     )
     assert not again.decision.approved
+
+
+def test_unknown_asset_reads_as_a_nasdaq_common_stock_and_overrides_win() -> None:
+    broker = FakeBroker(clock=lambda: NOW, cash=D("100000"))
+    a = broker.get_asset("AAPL")
+    assert (a.symbol, a.exchange, a.asset_class, a.status, a.tradable, a.as_of) == (
+        "AAPL",
+        "NASDAQ",
+        "us_equity",
+        "active",
+        True,
+        NOW,
+    )
+    broker.assets["AAPL"] = a.model_copy(update={"exchange": "OTC"})
+    assert broker.get_asset("AAPL").exchange == "OTC"

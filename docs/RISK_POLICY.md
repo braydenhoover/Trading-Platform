@@ -1,6 +1,6 @@
 # Risk Policy
 
-> Status: **Approved by the owner 2026-12-09.** Conservative starting values for Milestone 1 paper trading, drafted by Claude at the owner's request. **Loosened for the paper run (D-054), approved by the owner 2026-12-09.** They bind the risk engine (Phase 2). Until the engine implements a check, it must reject (fail closed).
+> Status: **Approved by the owner 2026-12-09.** Conservative starting values for Milestone 1 paper trading, drafted by Claude at the owner's request. **Loosened for the paper run (D-054), approved by the owner 2026-12-09.** **Symbol allowlist replaced by a major-exchange rule (D-058), approved by the owner 2026-12-10.** They bind the risk engine (Phase 2). Until the engine implements a check, it must reject (fail closed).
 
 Every value below is a **recommended default (RD)** with the reason for it. Loosening any of them is an owner decision (see Change control).
 
@@ -18,9 +18,10 @@ Every value below is a **recommended default (RD)** with the reason for it. Loos
 ## Instrument universe
 | Rule | Value | Reason |
 |---|---|---|
-| Allowlist | Explicit list of symbols in config. Starting list: `SPY`, `QQQ`, `IWM`, `DIA`, `AAPL`, `MSFT`, `GOOGL`, `AMZN`, `NVDA`, `META` | Highly liquid, tight spreads, so paper fills look like real fills. Anything not listed is rejected. |
+| Exchanges | Any US stock or ETF listed on a major exchange: NYSE, Nasdaq, NYSE Arca, NYSE American, Cboe BZX (Alpaca `exchange` codes `NYSE`, `NASDAQ`, `ARCA`, `NYSEARCA`, `AMEX`, `BATS`). No symbol list (was a 10-symbol allowlist until D-058). | Major-exchange listing standards keep out shell companies and OTC names with thin, unreliable quotes. Anything else (OTC, TXSE, crypto, options, indexes) is rejected. |
+| Asset metadata | Read from the broker for every order (`GET /v2/assets/{symbol}`): class must be `us_equity`, status `active`, `tradable` true. Missing or older than 60 seconds means reject. | The broker is the source of truth for what a symbol is. |
 | Asset classes | US-listed common stocks and plain ETFs only | Options, crypto, OTC and futures add risk the engine does not model yet. |
-| Excluded | Leveraged and inverse ETFs | Daily-reset products decay and can move 2–3x the index. |
+| Excluded | Leveraged and inverse ETFs, volatility (VIX) products, ETNs, warrants, rights, units, preferreds, notes and debentures. Enforced by rejecting asset names that match these words (for example "2X", "3X", "Ultra", "Bull", "Bear", "Inverse", "Short" (but not "Short-Term"), "VIX", "Warrant", "Preferred"). | Daily-reset products decay and can move 2–3x the index; the others are not plain shares. The name match is a best-effort filter: it may also block a few ordinary companies with such words in their names, which is the safe direction. |
 | Minimum price | $5.00 reference price | Avoids penny-stock spreads and halts. |
 | Direction | Long only. A sell may not exceed the current position. | No shorting: unbounded loss, borrow rules. |
 | Quantity | Whole shares only | Fractional-share rules for limit orders are not yet verified with Alpaca; avoid them until they are. |
@@ -30,7 +31,7 @@ Every value below is a **recommended default (RD)** with the reason for it. Loos
 |---|---|---|
 | Max position per symbol | 20% of equity or $20,000 (was 10% / $10,000) | One bad name still cannot sink the account. |
 | Max gross exposure | 90% of equity (was 50%) | At least 10% stays in cash. Still no margin. |
-| Max open positions | 10 (was 8) | All ten allowlisted symbols at once. |
+| Max open positions | 10 (was 8) | Caps how many stocks are held at once now that there is no symbol list. |
 | Margin | None. Buys must be covered by settled cash, not margin buying power. | Leverage multiplies losses; not needed to test the pipeline. |
 
 ## Order limits
@@ -49,7 +50,7 @@ Every value below is a **recommended default (RD)** with the reason for it. Loos
 | Opposite-side guard | Reject an order if an open order on the other side of the same symbol exists | Avoids self-crossing. |
 
 ### Sells that reduce a position
-A sell may only reduce a long position already held: its quantity may not exceed the shares held minus shares in open sell orders (Direction rule). Such sells are exempt from the max order notional and the per-symbol daily order limit, so a full exit is one order and is never held over to the next day. Every other rule still applies to sells, including the kill switch, trading window, data freshness, allowlist, whole shares, max shares per order, price collar, previous-close band, max orders per day, max open orders, duplicate guard and opposite-side guard. Buys keep every limit. Approved by the owner 2026-12-09 (D-034).
+A sell may only reduce a long position already held: its quantity may not exceed the shares held minus shares in open sell orders (Direction rule). Such sells are exempt from the max order notional and the per-symbol daily order limit, so a full exit is one order and is never held over to the next day. Every other rule still applies to sells, including the kill switch, trading window, data freshness, instrument universe (exchange rule), whole shares, max shares per order, price collar, previous-close band, max orders per day, max open orders, duplicate guard and opposite-side guard. Buys keep every limit. Approved by the owner 2026-12-09 (D-034).
 
 For a buy, the per-symbol daily count still includes that symbol's sells earlier in the day. The kill switch still blocks every new order, sells included; flattening while it is set is an operator action outside the engine.
 
@@ -69,6 +70,7 @@ Any input older than its limit means reject (fail closed).
 | Input | Max age | Reason |
 |---|---|---|
 | Quote for the symbol | 5 seconds | Prices move; collars need a current reference. |
+| Asset metadata for the symbol | 60 seconds | The exchange rule needs current broker data on what the symbol is. |
 | Account snapshot (equity, cash) | 60 seconds | Sizing and loss limits depend on it. |
 | Positions snapshot | 60 seconds | Exposure and long-only checks depend on it. |
 | Last passing reconciliation | 5 minutes | No trading on unverified state (broker is source of truth). |

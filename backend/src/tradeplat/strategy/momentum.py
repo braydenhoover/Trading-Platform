@@ -1,4 +1,4 @@
-"""Active intraday momentum across the allowlist (D-053).
+"""Active intraday momentum across a watchlist (D-053, D-058).
 
 Each minute, for every symbol, compare the average of the last 3 completed
 5-minute closes ("fast", 15 minutes) with the last 12 ("slow", one hour). Bars

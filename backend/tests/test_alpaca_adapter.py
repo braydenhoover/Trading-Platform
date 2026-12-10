@@ -653,3 +653,50 @@ def test_clock_is_injected(server: Server) -> None:
         transport=httpx2.MockTransport(server.handle),
     )
     assert b.get_account().as_of == later
+
+
+# ---------- assets (instrument rule, D-058) ----------
+
+
+def test_asset_maps_the_documented_example(server: Server) -> None:
+    server.on("GET", "/v2/assets/AAPL", body=fixture("asset_aapl.json"))
+    a = make(server).get_asset("AAPL")
+    assert (a.symbol, a.name, a.asset_class, a.exchange, a.status, a.tradable, a.as_of) == (
+        "AAPL",
+        "Apple Inc. Common Stock",
+        "us_equity",
+        "NASDAQ",
+        "active",
+        True,
+        NOW,
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"symbol": "MSFT"},
+        {"tradable": "true"},
+        {"exchange": None},
+        {"class": 1},
+        {"name": ""},
+    ],
+)
+def test_unexpected_asset_fails_closed(server: Server, change: dict[str, Any]) -> None:
+    server.on("GET", "/v2/assets/AAPL", body={**fixture("asset_aapl.json"), **change})
+    with pytest.raises(BrokerDataError):
+        make(server).get_asset("AAPL")
+
+
+@pytest.mark.parametrize("missing", ["symbol", "name", "class", "exchange", "status", "tradable"])
+def test_asset_missing_field_fails_closed(server: Server, missing: str) -> None:
+    body = {k: v for k, v in fixture("asset_aapl.json").items() if k != missing}
+    server.on("GET", "/v2/assets/AAPL", body=body)
+    with pytest.raises(BrokerDataError):
+        make(server).get_asset("AAPL")
+
+
+def test_unknown_asset_is_a_broker_error(server: Server) -> None:
+    server.on("GET", "/v2/assets/ZZZZ", status=404, body={"code": 40410000, "message": "nope"})
+    with pytest.raises(BrokerError):
+        make(server).get_asset("ZZZZ")
