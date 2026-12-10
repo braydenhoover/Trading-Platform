@@ -21,6 +21,7 @@ from typing import Protocol
 
 from tradeplat.domain.market import (
     AccountSnapshot,
+    Asset,
     BrokerSnapshot,
     DailyBar,
     IntradayBar,
@@ -68,6 +69,10 @@ class Broker(Protocol):
 
     def get_broker_snapshot(self) -> BrokerSnapshot:
         """Positions, plus every order submitted today (New York date) and every open order."""
+        ...
+
+    def get_asset(self, symbol: str) -> Asset:
+        """What the broker says ``symbol`` is (exchange, class, tradable), stamped now."""
         ...
 
     def get_quote(self, symbol: str) -> Quote: ...

@@ -16,6 +16,7 @@ import pytest
 from tests.fixed_limits import FIXED_LIMITS
 from tradeplat.domain import (
     AccountSnapshot,
+    Asset,
     BrokerSnapshot,
     MarketSession,
     OrderActivity,
@@ -73,6 +74,20 @@ def quote(**kw: Any) -> Quote:
     }
     fields.update(kw)
     return Quote(**fields)
+
+
+def asset(**kw: Any) -> Asset:
+    fields: dict[str, Any] = {
+        "symbol": "AAPL",
+        "name": "Apple Inc. Common Stock",
+        "asset_class": "us_equity",
+        "exchange": "NASDAQ",
+        "status": "active",
+        "tradable": True,
+        "as_of": NOW - timedelta(seconds=10),
+    }
+    fields.update(kw)
+    return Asset(**fields)
 
 
 def session(**kw: Any) -> MarketSession:
@@ -140,6 +155,7 @@ def inputs(**kw: Any) -> RiskInputs:
         "account": account(),
         "broker": broker(),
         "quote": quote(),
+        "asset": asset(),
         "session": session(),
         "state": state(),
     }
@@ -196,7 +212,7 @@ def test_check_names_are_unique() -> None:
 # ---------- fail closed on missing input ----------
 
 
-@pytest.mark.parametrize("missing", ["account", "broker", "quote", "session", "state"])
+@pytest.mark.parametrize("missing", ["account", "broker", "quote", "asset", "session", "state"])
 def test_missing_input_rejects(missing: str) -> None:
     a = run(i=inputs(**{missing: None}))
     assert not a.decision.approved
@@ -210,7 +226,6 @@ def test_no_inputs_at_all_rejects() -> None:
     assert not a.decision.approved
     # Only checks that need no input can pass.
     assert {c.name for c in a.decision.checks if c.passed} <= {
-        "symbol_allowed",
         "limit_day_only",
         "whole_shares",
         "max_shares_per_order",
@@ -337,7 +352,7 @@ def test_submit_failures_trip_at_three() -> None:
 
 
 def test_ordinary_rejections_never_trip_the_kill_switch() -> None:
-    a = run(proposal(symbol="TSLA"), inputs(quote=quote(symbol="TSLA")))
+    a = run(i=inputs(asset=asset(exchange="OTC")))
     assert_only(a, "symbol_allowed")
     assert a.kill_switch_reasons == ()
 
@@ -345,18 +360,94 @@ def test_ordinary_rejections_never_trip_the_kill_switch() -> None:
 # ---------- instrument and order shape ----------
 
 
+# Instrument universe (D-058): no symbol list; any active, tradable US equity on a
+# major exchange whose name is not a leveraged/inverse fund, warrant, and so on.
+
+
 @pytest.mark.parametrize(
-    "symbol", ["SPY", "QQQ", "IWM", "DIA", "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META"]
+    ("symbol", "exchange", "name"),
+    [
+        ("AAPL", "NASDAQ", "Apple Inc. Common Stock"),
+        ("TSLA", "NASDAQ", "Tesla, Inc. Common Stock"),
+        ("BRK.B", "NYSE", "Berkshire Hathaway Inc. Class B"),
+        ("SPY", "ARCA", "SPDR S&P 500 ETF Trust"),
+        ("DIA", "NYSEARCA", "SPDR Dow Jones Industrial Average ETF Trust"),
+        ("IWM", "ARCA", "iShares Russell 2000 ETF"),
+        ("QQQ", "NASDAQ", "Invesco QQQ Trust, Series 1"),
+        ("SGOV", "ARCA", "iShares 0-3 Month Treasury Bond ETF"),
+        ("VGSH", "NASDAQ", "Vanguard Short-Term Treasury ETF"),
+        ("IMO", "AMEX", "Imperial Oil Limited Common Stock"),
+        ("CBOE", "BATS", "Cboe Global Markets, Inc. Common Stock"),
+    ],
 )
-def test_allowlisted_symbols_pass(symbol: str) -> None:
-    a = run(proposal(symbol=symbol), inputs(quote=quote(symbol=symbol)))
-    assert "symbol_allowed" not in failed(a)
+def test_major_exchange_stocks_and_etfs_pass(symbol: str, exchange: str, name: str) -> None:
+    p = proposal(symbol=symbol)
+    i = inputs(quote=quote(symbol=symbol), asset=asset(symbol=symbol, exchange=exchange, name=name))
+    a = run(p, i)
+    assert "symbol_allowed" not in failed(a), detail(a, "symbol_allowed")
+    assert detail(a, "symbol_allowed") == f"{symbol} on {exchange}"
 
 
-@pytest.mark.parametrize("symbol", ["TSLA", "TQQQ", "SQQQ", "BRK.B"])
-def test_other_symbols_rejected(symbol: str) -> None:
-    a = run(proposal(symbol=symbol), inputs(quote=quote(symbol=symbol)))
+@pytest.mark.parametrize("exchange", ["OTC", "TXSE", "CRYPTO", "INDEX", "", "nyse"])
+def test_other_exchanges_rejected(exchange: str) -> None:
+    a = run(i=inputs(asset=asset(exchange=exchange)))
     assert_only(a, "symbol_allowed")
+    assert "not a major exchange" in detail(a, "symbol_allowed")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ProShares UltraPro QQQ",
+        "ProShares UltraPro Short QQQ",
+        "ProShares Ultra S&P500",
+        "Direxion Daily Semiconductor Bull 3X Shares",
+        "Direxion Daily Small Cap Bear 3X Shares",
+        "GraniteShares 2x Long NVDA Daily ETF",
+        "Tesla 1.5x Daily ETF",
+        "ProShares Short S&P500",
+        "AXS 1.25X NVDA Bear Daily ETF",
+        "Some Fund -1x Inverse ETF",
+        "Leveraged Shares Fund",
+        "ProShares VIX Short-Term Futures ETF",
+        "iPath S&P 500 VIX Short-Term Futures ETN",
+        "Volatility Shares Trust",
+        "Acme Corp Warrants",
+        "Acme Acquisition Corp Units",
+        "Acme Corp Rights",
+        "Acme Corp 6.50% Senior Notes due 2030",
+        "Acme Corp Depositary Shares, each representing 1/1000th of a Series A Preferred",
+    ],
+)
+def test_leveraged_inverse_and_non_common_names_rejected(name: str) -> None:
+    a = run(i=inputs(asset=asset(name=name)))
+    assert_only(a, "symbol_allowed")
+    assert "matches excluded pattern" in detail(a, "symbol_allowed")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"asset_class": "us_option"},
+        {"asset_class": "crypto"},
+        {"status": "inactive"},
+        {"tradable": False},
+    ],
+)
+def test_non_equity_inactive_or_untradable_rejected(change: dict[str, Any]) -> None:
+    a = run(i=inputs(asset=asset(**change)))
+    assert_only(a, "symbol_allowed")
+
+
+def test_asset_for_another_symbol_rejects() -> None:
+    a = run(i=inputs(asset=asset(symbol="MSFT")))
+    assert {"asset_fresh", "symbol_allowed"} == failed(a)
+
+
+def test_stale_or_future_asset_rejects() -> None:
+    assert_only(run(i=inputs(asset=asset(as_of=NOW - timedelta(seconds=61)))), "asset_fresh")
+    assert failed(run(i=inputs(asset=asset(as_of=NOW - timedelta(seconds=60))))) == set()
+    assert_only(run(i=inputs(asset=asset(as_of=NOW + timedelta(seconds=3)))), "asset_fresh")
 
 
 def test_quote_for_another_symbol_rejects() -> None:
@@ -426,6 +517,7 @@ def _fresh_inputs(now: datetime, **kw: Any) -> RiskInputs:
         "account": account(as_of=now),
         "broker": broker(as_of=now),
         "quote": quote(as_of=now),
+        "asset": asset(as_of=now),
         "state": state(last_reconciliation_passed_at=now),
     }
     return inputs(**{**fields, **kw})

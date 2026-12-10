@@ -8,7 +8,13 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from tradeplat.domain.market import AccountSnapshot, BrokerSnapshot, MarketSession, Quote
+from tradeplat.domain.market import (
+    AccountSnapshot,
+    Asset,
+    BrokerSnapshot,
+    MarketSession,
+    Quote,
+)
 from tradeplat.domain.types import DomainModel, PositiveDecimal, UtcDatetime
 
 
@@ -29,5 +35,6 @@ class RiskInputs(DomainModel):
     account: AccountSnapshot | None = None
     broker: BrokerSnapshot | None = None
     quote: Quote | None = None
+    asset: Asset | None = None
     session: MarketSession | None = None
     state: RiskState | None = None

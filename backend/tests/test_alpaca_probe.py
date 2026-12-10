@@ -56,6 +56,9 @@ def handler(sent: list[httpx2.Request], order_lookup_status: int = 404) -> Any:
             body = fx("positions.json")
         elif path == "/v2/orders":
             body = [fx("order_accepted.json")]
+        elif path.startswith("/v2/assets/"):
+            sym = path.rsplit("/", 1)[1]
+            body = {**fx("asset_aapl.json"), "symbol": sym}
         elif path.endswith("/snapshot"):
             body = {**fx("snapshot_aapl.json"), "symbol": "SPY"}
         elif path.endswith("/bars") and r.url.params["timeframe"] == "5Min":

@@ -82,8 +82,8 @@ def sgov_order(at: datetime, side: Side = Side.BUY, *, is_open: bool = False) ->
     )
 
 
-def test_sgov_is_allowlisted_but_never_traded_by_momentum() -> None:
-    assert "SGOV" in PAPER_LIMITS.allowlist
+def test_sgov_is_the_policy_sweep_but_never_traded_by_momentum() -> None:
+    assert PAPER_LIMITS.cash_sweep_symbol == "SGOV"
     assert "SGOV" not in momentum_params(PAPER_LIMITS).symbols
 
 

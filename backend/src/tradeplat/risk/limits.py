@@ -18,8 +18,13 @@ from tradeplat.domain.types import DomainModel, PositiveDecimal, Symbol
 
 
 class RiskLimits(DomainModel):
-    # Instrument universe
-    allowlist: frozenset[Symbol]
+    # Instrument universe (D-058): any active, tradable US stock or ETF listed on
+    # one of these exchanges (Alpaca asset ``exchange`` codes), whose name matches
+    # none of the excluded patterns (leveraged/inverse funds, warrants, rights,
+    # units, preferreds, notes, ETNs, volatility products). Patterns are matched
+    # case-insensitively against the broker's asset name.
+    allowed_exchanges: frozenset[str]
+    excluded_name_patterns: tuple[str, ...]
     min_reference_price: PositiveDecimal
 
     # Position and exposure
@@ -56,6 +61,7 @@ class RiskLimits(DomainModel):
 
     # Data freshness
     max_quote_age: timedelta
+    max_asset_age: timedelta
     max_account_age: timedelta
     max_positions_age: timedelta
     max_reconciliation_age: timedelta
@@ -69,8 +75,8 @@ class RiskLimits(DomainModel):
         if self.cash_sweep_symbol is None:
             if any(c is not None for c in caps):
                 raise ValueError("cash sweep caps set without a cash sweep symbol")
-        elif any(c is None for c in caps) or self.cash_sweep_symbol not in self.allowlist:
-            raise ValueError("cash sweep symbol needs both caps and must be allowlisted")
+        elif any(c is None for c in caps):
+            raise ValueError("cash sweep symbol needs both caps")
         return self
 
     def position_cap(self, symbol: str, equity: Decimal) -> Decimal:
@@ -85,8 +91,26 @@ class RiskLimits(DomainModel):
 
 
 PAPER_LIMITS = RiskLimits(
-    allowlist=frozenset(
-        {"SPY", "QQQ", "IWM", "DIA", "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "SGOV"}
+    # NYSE, Nasdaq, NYSE Arca (Alpaca sends ARCA or NYSEARCA), NYSE American (AMEX),
+    # Cboe BZX (BATS). Not OTC, not TXSE.
+    allowed_exchanges=frozenset({"NYSE", "NASDAQ", "ARCA", "NYSEARCA", "AMEX", "BATS"}),
+    excluded_name_patterns=(
+        r"\b-?\d+(\.\d+)?X\b",  # 2X, 3X, -1X, 1.5x
+        r"\bULTRA",  # ProShares Ultra, UltraPro, UltraShort
+        r"\bBULL\b",
+        r"\bBEAR\b",
+        r"\bINVERSE\b",
+        r"\bLEVERAGED?\b",
+        r"\bSHORT\b(?![- ]TERM)",  # "Short QQQ", but not "Short-Term Treasury"
+        r"\bVIX\b",
+        r"\bVOLATILITY\b",
+        r"\bETNS?\b",
+        r"\bNOTES?\b",
+        r"\bDEBENTURES?\b",
+        r"\bPREFERRED\b",
+        r"\bWARRANTS?\b",
+        r"\bRIGHTS?\b",
+        r"\bUNITS?\b",
     ),
     min_reference_price=Decimal("5.00"),
     max_position_pct_equity=Decimal("0.20"),
@@ -115,6 +139,7 @@ PAPER_LIMITS = RiskLimits(
     max_consecutive_losing_round_trips=8,
     max_consecutive_submit_failures=3,
     max_quote_age=timedelta(seconds=5),
+    max_asset_age=timedelta(seconds=60),
     max_account_age=timedelta(seconds=60),
     max_positions_age=timedelta(seconds=60),
     max_reconciliation_age=timedelta(minutes=5),

@@ -10,6 +10,7 @@ from a live paper account. No credentials were used to make them.
 | `order_filled.json` | `order_accepted.json` with fill fields set. |
 | `positions.json` | Built from the `Position` schema's required fields (the spec has no example). |
 | `snapshot_aapl.json` | Market Data API `GET /v2/stocks/{symbol}/snapshot` example, unchanged. Prices are JSON numbers. |
+| `asset_aapl.json` | Trading API `Assets` schema example (`GET /v2/assets/{symbol_or_asset_id}`); `id` replaced. |
 | `calendar.json` | Built from the `legacy_calendar_day` schema. |
 | `bars_spy.json` | Market Data API `GET /v2/stocks/{symbol}/bars` example shape (`stock_bars_resp_single`); symbol, dates and prices changed. Daily `t` at midnight New York follows the spec's daily option-bar example (UNVERIFIED for stocks; the probe checks it). |
 

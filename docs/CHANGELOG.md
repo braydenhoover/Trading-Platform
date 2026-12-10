@@ -5,6 +5,10 @@
 
 ## Unreleased: Overnight holding
 - `momentum` holds positions overnight and exits on its own signal (D-056); signal uses regular-hours bars from the last 5 days; intraday bars `limit` 10,000.
+## Unreleased: Instrument universe
+- RISK_POLICY (D-058, owner-approved): the 10-symbol allowlist is replaced by a major-exchange rule. The risk engine reads each symbol's asset record from the broker (`Broker.get_asset`, Alpaca `GET /v2/assets/{symbol}`) and accepts active, tradable US stocks and ETFs on NYSE, Nasdaq, NYSE Arca, NYSE American and Cboe BZX, excluding leveraged/inverse funds and other non-plain shares by name. New `asset_fresh` check (60 s).
+- Momentum scans a 30-stock watchlist of large US companies (was the six single stocks on the allowlist).
+- The probe checks asset records for SPY and AAPL.
 
 ## Unreleased: Long-term core
 - `core_hold` strategy and `core_momentum` runner (D-055): about half the account held long-term in SPY/QQQ/DIA/IWM; momentum leaves those alone and trades the other six stocks. `scripts/paper-trade.sh` runs `core_momentum` by default.

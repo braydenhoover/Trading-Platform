@@ -33,6 +33,7 @@ from tradeplat.strategy.cash_sweep import SWEEP_SYMBOL, SweepParams, SweepView
 from tradeplat.strategy.core_hold import CORE_WEIGHTS, CoreParams, CoreView
 from tradeplat.strategy.momentum import MOMENTUM, MomentumParams, MomentumView, SymbolIntent
 from tradeplat.strategy.spy_trend import SPY_TREND, MarketView, TrendParams
+from tradeplat.strategy.universe import MOMENTUM_WATCHLIST
 
 log = get_logger(__name__)
 
@@ -135,8 +136,7 @@ class SpyTrendRunner(StrategyRunner):
 def momentum_params(limits: RiskLimits) -> MomentumParams:
     """Sizing and portfolio caps follow the risk limits, so they scale with RISK_POLICY."""
     return MomentumParams(
-        # SGOV is the cash sweep's parking spot, not something to trade (D-057).
-        symbols=tuple(sorted(limits.allowlist - {SWEEP_SYMBOL})),
+        symbols=tuple(sorted(MOMENTUM_WATCHLIST)),
         order_pct_equity=limits.max_order_pct_equity,
         order_notional=limits.max_order_notional,
         # Leave room for the operator and for exits at the end of the day.
@@ -195,7 +195,7 @@ class MomentumRunner(StrategyRunner):
 def core_params(limits: RiskLimits) -> CoreParams:
     """Core sizing follows the risk limits; every weight must fit the per-position cap."""
     for sym, weight in CORE_WEIGHTS:
-        if sym not in limits.allowlist or weight >= limits.max_position_pct_equity:
+        if weight >= limits.max_position_pct_equity:
             raise ValueError(f"core weight for {sym} does not fit the risk limits")
     return CoreParams(
         weights=CORE_WEIGHTS,

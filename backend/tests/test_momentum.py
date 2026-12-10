@@ -23,6 +23,7 @@ from tradeplat.domain import (
 from tradeplat.execution.strategy_runner import momentum_params
 from tradeplat.risk.limits import PAPER_LIMITS, RiskLimits
 from tradeplat.strategy.momentum import MomentumParams, MomentumView, decide, signal
+from tradeplat.strategy.universe import MOMENTUM_WATCHLIST
 
 D = Decimal
 OPEN = datetime(2026, 12, 9, 14, 30, tzinfo=UTC)  # 09:30 ET
@@ -97,7 +98,7 @@ def order(
 @pytest.mark.parametrize("limits", [FIXED_LIMITS, PAPER_LIMITS])
 def test_params_follow_the_risk_limits(limits: RiskLimits) -> None:
     p = momentum_params(limits)
-    assert set(p.symbols) == limits.allowlist - {"SGOV"}  # cash sweep only (D-057)
+    assert p.symbols == tuple(sorted(MOMENTUM_WATCHLIST))
     assert p.order_notional == limits.max_order_notional
     assert p.order_pct_equity == limits.max_order_pct_equity
     assert p.sizing_factor < 1
@@ -299,3 +300,9 @@ def test_no_session() -> None:
 
 def test_small_account_cannot_afford_a_share() -> None:
     assert decide(view(equity="5000"), P) is None  # 90% of 100 = 90 < one share
+
+
+def test_watchlist_leaves_out_core_and_cash_sweep_funds() -> None:
+    # Core ETFs belong to core_hold; SGOV is a cash-parking fund, not a trade (D-058).
+    assert not {"SPY", "QQQ", "DIA", "IWM", "SGOV"} & set(MOMENTUM_WATCHLIST)
+    assert len(MOMENTUM_WATCHLIST) == len(set(MOMENTUM_WATCHLIST)) == 30

@@ -109,6 +109,22 @@ class BrokerSnapshot(DomainModel):
         return Decimal(0)
 
 
+class Asset(DomainModel):
+    """What the broker says a symbol is: its exchange, class and whether it trades.
+
+    Values are kept as the broker sends them; the risk engine decides what is
+    allowed (RISK_POLICY, Instrument universe), so this model only checks shape.
+    """
+
+    symbol: Symbol
+    name: str = Field(min_length=1, max_length=500)
+    asset_class: str = Field(max_length=50)
+    exchange: str = Field(max_length=50)
+    status: str = Field(max_length=50)
+    tradable: bool
+    as_of: UtcDatetime
+
+
 class MarketSession(DomainModel):
     """Today's regular session as the broker's calendar reports it."""
 
