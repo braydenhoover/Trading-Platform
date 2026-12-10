@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased: Overnight holding
+- `momentum` holds positions overnight and exits on its own signal (D-056); signal uses regular-hours bars from the last 5 days; intraday bars `limit` 10,000.
+
 ## Unreleased: Long-term core
 - `core_hold` strategy and `core_momentum` runner (D-055): about half the account held long-term in SPY/QQQ/DIA/IWM; momentum leaves those alone and trades the other six stocks. `scripts/paper-trade.sh` runs `core_momentum` by default.
 
