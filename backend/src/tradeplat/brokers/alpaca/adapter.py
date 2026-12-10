@@ -229,7 +229,7 @@ class AlpacaPaperBroker:
                 "adjustment": "split",
                 "feed": self._feed,
                 "sort": "asc",
-                "limit": "1000",
+                "limit": "10000",  # spec maximum; several days of extended-hours bars fit
             },
         )
         return parse_intraday_bars(obj, symbol=symbol, start=start, end=end)

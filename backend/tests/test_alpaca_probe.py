@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -59,11 +59,14 @@ def handler(sent: list[httpx2.Request], order_lookup_status: int = 404) -> Any:
         elif path.endswith("/snapshot"):
             body = {**fx("snapshot_aapl.json"), "symbol": "SPY"}
         elif path.endswith("/bars") and r.url.params["timeframe"] == "5Min":
-            day = r.url.params["end"][:10]
+            # One bar halfway through the requested range, whatever time the test runs.
+            lo = datetime.fromisoformat(r.url.params["start"])
+            hi = datetime.fromisoformat(r.url.params["end"])
+            mid = (lo + (hi - lo) / 2).replace(second=0, microsecond=0)
             body = {
                 "bars": [
                     {
-                        "t": f"{day}T14:30:00Z",
+                        "t": mid.isoformat().replace("+00:00", "Z"),
                         "c": 600.1,
                         "o": 600,
                         "h": 601,

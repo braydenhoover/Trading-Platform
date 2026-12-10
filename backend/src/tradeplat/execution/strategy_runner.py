@@ -162,7 +162,9 @@ class MomentumRunner(StrategyRunner):
         snapshot = broker.get_broker_snapshot()
         symbols = sorted(set(p.symbols) | {pos.symbol for pos in snapshot.positions})
         bars = {
-            s: broker.get_intraday_bars(s, minutes=p.bar_minutes, start=session.open_at, end=now)
+            s: broker.get_intraday_bars(
+                s, minutes=p.bar_minutes, start=now - p.bar_lookback, end=now
+            )
             for s in symbols
         }
         # Quotes last, so they are as fresh as possible. One bad symbol does not
@@ -234,7 +236,9 @@ class CoreMomentumRunner(StrategyRunner):
         snapshot = broker.get_broker_snapshot()
         traded = sorted((set(p.symbols) | {pos.symbol for pos in snapshot.positions}) - c.symbols)
         bars = {
-            s: broker.get_intraday_bars(s, minutes=p.bar_minutes, start=session.open_at, end=now)
+            s: broker.get_intraday_bars(
+                s, minutes=p.bar_minutes, start=now - p.bar_lookback, end=now
+            )
             for s in traded
         }
         quotes: dict[str, Quote] = {}

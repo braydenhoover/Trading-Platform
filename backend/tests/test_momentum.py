@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -149,12 +150,30 @@ def test_holds_a_rising_position() -> None:
     assert decide(view(up=("AAPL",), held={"AAPL": "5"}), P) is None
 
 
-def test_flattens_everything_before_the_close() -> None:
+def test_holds_overnight_by_default() -> None:
+    """D-056: no end-of-day sale; a rising position is still held at 15:59 ET."""
+    assert P.flatten_before_close is None
+    late = CLOSE - timedelta(minutes=1)
+    assert decide(view(now=late, up=("AAPL",), held={"AAPL": "5"}), P) is None
+
+
+def test_weak_position_still_exits_late_in_the_day() -> None:
+    late = CLOSE - timedelta(minutes=5)
+    chosen = decide(view(now=late, up=(), down=("NVDA",), held={"NVDA": "7"}), P)
+    assert chosen is not None
+    assert chosen.intent.side is Side.SELL
+
+
+def test_optional_flatten_sells_before_the_close() -> None:
+    p = replace(P, flatten_before_close=timedelta(minutes=15))
     late = CLOSE - timedelta(minutes=15)
-    chosen = decide(view(now=late, up=("AAPL",), held={"AAPL": "5"}), P)
+    chosen = decide(view(now=late, up=("AAPL",), held={"AAPL": "5"}), p)
     assert chosen is not None
     assert chosen.intent.side is Side.SELL
     assert "before the close" in chosen.intent.rationale
+    assert (
+        decide(view(now=late - timedelta(minutes=1), up=("AAPL",), held={"AAPL": "5"}), p) is None
+    )
 
 
 def test_no_new_entries_in_the_last_30_minutes() -> None:
@@ -167,20 +186,41 @@ def test_nothing_before_0945_or_after_the_close() -> None:
     assert decide(view(now=CLOSE), P) is None
 
 
-def test_needs_twelve_completed_bars_today() -> None:
+def test_needs_twelve_completed_bars() -> None:
     v = view()
     v.bars["AAPL"] = bars("AAPL", rising(11))
     assert decide(v, P) is None
     # A bar still forming (less than one interval old) does not count.
     early = OPEN + timedelta(minutes=5 * 11 + 3)
-    assert signal(bars("AAPL", rising(12)), now=early, session_open=OPEN, p=P) is None
+    assert signal(bars("AAPL", rising(12)), now=early, p=P) is None
     done = OPEN + timedelta(minutes=5 * 12)
-    assert signal(bars("AAPL", rising(12)), now=done, session_open=OPEN, p=P) is not None
+    assert signal(bars("AAPL", rising(12)), now=done, p=P) is not None
 
 
-def test_yesterdays_bars_are_ignored() -> None:
-    old = tuple(five_minute_bars("AAPL", OPEN - timedelta(days=1), rising()))
-    assert signal(old, now=NOW, session_open=OPEN, p=P) is None
+def test_overnight_position_has_a_signal_at_the_next_open() -> None:
+    """Yesterday's afternoon bars plus today's first ones give a signal by 09:45."""
+    yesterday_close = CLOSE - timedelta(days=1)
+    afternoon = five_minute_bars("NVDA", yesterday_close - timedelta(minutes=60), rising(12))
+    # Today opens 3% lower: the gap shows up as a weak signal right away.
+    morning = five_minute_bars("NVDA", OPEN, ["101.00", "100.90", "100.80"])
+    at = OPEN + timedelta(minutes=15)  # 09:45 ET
+    nvda = tuple(afternoon + morning)
+    ratio = signal(nvda, now=at, p=P)
+    assert ratio is not None
+    assert ratio < 1 - P.band
+    v = view(now=at, up=(), held={"NVDA": "7"})
+    v.bars["NVDA"] = nvda
+    v.quotes["NVDA"] = q("NVDA", "100.80", at=at)
+    chosen = decide(v, P)
+    assert chosen is not None
+    assert (chosen.symbol, chosen.intent.side) == ("NVDA", Side.SELL)
+
+
+def test_extended_hours_and_old_bars_are_ignored() -> None:
+    pre_market = tuple(five_minute_bars("AAPL", OPEN - timedelta(hours=3), rising(30)))
+    assert signal(pre_market, now=OPEN + timedelta(minutes=1), p=P) is None  # 06:30-09:00 ET
+    old = tuple(five_minute_bars("AAPL", OPEN - timedelta(days=6), rising()))
+    assert signal(old, now=NOW, p=P) is None
 
 
 def test_band_edge() -> None:
