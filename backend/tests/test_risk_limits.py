@@ -18,13 +18,16 @@ from tradeplat.risk import PAPER_LIMITS, RiskLimits
 
 EXPECTED: dict[str, Any] = {
     "allowlist": frozenset(
-        {"SPY", "QQQ", "IWM", "DIA", "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META"}
+        {"SPY", "QQQ", "IWM", "DIA", "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "SGOV"}
     ),
     "min_reference_price": Decimal("5.00"),
     "max_position_pct_equity": Decimal("0.20"),
     "max_position_notional": Decimal("20000"),
     "max_gross_exposure_pct_equity": Decimal("0.90"),
     "max_open_positions": 10,
+    "cash_sweep_symbol": "SGOV",
+    "cash_sweep_max_position_pct_equity": Decimal("0.35"),
+    "cash_sweep_max_position_notional": Decimal("35000"),
     "max_order_pct_equity": Decimal("0.05"),
     "max_order_notional": Decimal("5000"),
     "max_shares_per_order": Decimal("1000"),
@@ -67,3 +70,16 @@ def test_limits_are_immutable() -> None:
 def test_limits_reject_floats() -> None:
     with pytest.raises(ValidationError):
         RiskLimits(**{**EXPECTED, "max_order_notional": 2000.0})
+
+
+def test_cash_sweep_caps_need_an_allowlisted_symbol() -> None:
+    with pytest.raises(ValidationError, match="must be allowlisted"):
+        RiskLimits(**{**EXPECTED, "cash_sweep_symbol": "TSLA"})
+    with pytest.raises(ValidationError, match="without a cash sweep symbol"):
+        RiskLimits(**{**EXPECTED, "cash_sweep_symbol": None})
+
+
+def test_only_sgov_gets_the_higher_cap() -> None:
+    equity = Decimal("100000")
+    assert PAPER_LIMITS.position_cap("SGOV", equity) == Decimal("35000")
+    assert PAPER_LIMITS.position_cap("SPY", equity) == Decimal("20000")

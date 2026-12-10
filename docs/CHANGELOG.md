@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased: Cash sweep
+- SGOV on the allowlist with its own 35% / $35,000 position cap (D-056, owner-approved); `cash_sweep` strategy parks spare cash in SGOV and sells it to fund trades, run by `core_momentum`.
+- Test fix: the probe test's fake 5-minute bar no longer falls outside the requested range when run between 00:00 and 14:30 UTC.
+
 ## Unreleased: Long-term core
 - `core_hold` strategy and `core_momentum` runner (D-055): about half the account held long-term in SPY/QQQ/DIA/IWM; momentum leaves those alone and trades the other six stocks. `scripts/paper-trade.sh` runs `core_momentum` by default.
 

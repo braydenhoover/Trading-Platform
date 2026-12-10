@@ -14,19 +14,22 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import Literal
 from uuid import uuid4
 
 from tradeplat.brokers.base import Broker, BrokerError
 from tradeplat.domain.market import Quote
 from tradeplat.domain.orders import OrderProposal
+from tradeplat.domain.types import Side
 from tradeplat.execution.kill_switch import read_status
 from tradeplat.execution.ledger import Ledger
 from tradeplat.execution.pipeline import PipelineResult, handle_proposal
 from tradeplat.execution.state import MARKET_TZ, build_risk_state
 from tradeplat.logging import get_logger
 from tradeplat.risk.limits import PAPER_LIMITS, RiskLimits
-from tradeplat.strategy import core_hold, momentum, spy_trend
+from tradeplat.strategy import cash_sweep, core_hold, momentum, spy_trend
+from tradeplat.strategy.cash_sweep import SWEEP_SYMBOL, SweepParams, SweepView
 from tradeplat.strategy.core_hold import CORE_WEIGHTS, CoreParams, CoreView
 from tradeplat.strategy.momentum import MOMENTUM, MomentumParams, MomentumView, SymbolIntent
 from tradeplat.strategy.spy_trend import SPY_TREND, MarketView, TrendParams
@@ -132,7 +135,8 @@ class SpyTrendRunner(StrategyRunner):
 def momentum_params(limits: RiskLimits) -> MomentumParams:
     """Sizing and portfolio caps follow the risk limits, so they scale with RISK_POLICY."""
     return MomentumParams(
-        symbols=tuple(sorted(limits.allowlist)),
+        # SGOV is the cash sweep's parking spot, not something to trade (D-056).
+        symbols=tuple(sorted(limits.allowlist - {SWEEP_SYMBOL})),
         order_pct_equity=limits.max_order_pct_equity,
         order_notional=limits.max_order_notional,
         # Leave room for the operator and for exits at the end of the day.
@@ -203,28 +207,54 @@ def core_params(limits: RiskLimits) -> CoreParams:
     )
 
 
+def sweep_params(limits: RiskLimits) -> SweepParams:
+    """The sweep stays at 95% of SGOV's own position cap, clear of the hard limit."""
+    pct, notional = (
+        limits.cash_sweep_max_position_pct_equity,
+        limits.cash_sweep_max_position_notional,
+    )
+    if limits.cash_sweep_symbol != SWEEP_SYMBOL or pct is None or notional is None:
+        raise ValueError(f"{SWEEP_SYMBOL} is not the policy's cash sweep symbol")
+    return SweepParams(
+        cap_pct_equity=pct * Decimal("0.95"),
+        cap_notional=notional * Decimal("0.95"),
+        order_pct_equity=limits.max_order_pct_equity,
+        order_notional=limits.max_order_notional,
+        max_gross_pct_equity=limits.max_gross_exposure_pct_equity,
+        max_orders_per_day=max(1, limits.max_orders_per_day - 4),
+        max_buys_per_day=limits.max_orders_per_symbol_per_day,
+        max_open_orders=limits.max_open_orders,
+        max_quote_age=limits.max_quote_age,
+    )
+
+
 @dataclass
 class CoreMomentumRunner(StrategyRunner):
-    """Long-term core first (D-055), then intraday momentum on the other symbols.
+    """Long-term core (D-055), intraday momentum, and the SGOV cash sweep (D-056).
 
-    At most one proposal per call. The core is built (and topped up) before
-    momentum may use what is left of the gross-exposure room. Momentum never
-    buys or sells the core symbols, so its flat-by-the-close rule leaves them held.
+    At most one proposal per call, in this order: a sweep sell (frees cash),
+    the core, momentum, then a sweep buy (parks what is left). Momentum never
+    buys or sells the core symbols or SGOV, so its exits leave them held.
     """
 
     name: str = MOMENTUM
     core: CoreParams | None = None
     params: MomentumParams | None = None
+    sweep: SweepParams | None = None
 
     def _intent(
         self, broker: Broker, *, now: datetime, clock: Callable[[], datetime]
     ) -> SymbolIntent | Skip:
         c = self.core or core_params(self.limits)
+        sw = self.sweep or (
+            sweep_params(self.limits) if self.limits.cash_sweep_symbol == SWEEP_SYMBOL else None
+        )
+        parked = frozenset({sw.symbol}) if sw else frozenset()
         base = self.params or momentum_params(self.limits)
         p = replace(
             base,
-            symbols=tuple(s for s in base.symbols if s not in c.symbols),
-            leave_alone=base.leave_alone | c.symbols,
+            symbols=tuple(s for s in base.symbols if s not in c.symbols | parked),
+            leave_alone=base.leave_alone | c.symbols | parked,
         )
         today = now.astimezone(MARKET_TZ).date()
         session = broker.get_session(today)
@@ -238,34 +268,52 @@ class CoreMomentumRunner(StrategyRunner):
             for s in traded
         }
         quotes: dict[str, Quote] = {}
-        for s in sorted(set(traded) | c.symbols):
+        for s in sorted(set(traded) | c.symbols | parked):
             try:
                 quotes[s] = broker.get_quote(s)
             except BrokerError as e:
                 log.warning("strategy.quote_unavailable", symbol=s, error=type(e).__name__)
         at = clock()
         paused = self.paused(now)
-        chosen = core_hold.decide(
-            CoreView(
-                now=at,
-                session=session,
-                account=account,
-                snapshot=snapshot,
-                quotes=quotes,
-                paused=paused,
-            ),
-            c,
-        ) or momentum.decide(
-            MomentumView(
-                now=at,
-                session=session,
-                account=account,
-                snapshot=snapshot,
-                quotes=quotes,
-                bars=bars,
-                paused=paused,
-            ),
-            p,
+        core_view = CoreView(
+            now=at,
+            session=session,
+            account=account,
+            snapshot=snapshot,
+            quotes=quotes,
+            paused=paused,
+        )
+        swept = None
+        if sw is not None:
+            swept = cash_sweep.decide(
+                SweepView(
+                    now=at,
+                    session=session,
+                    account=account,
+                    snapshot=snapshot,
+                    quotes=quotes,
+                    core_shortfall=core_hold.shortfall(core_view, c),
+                    paused=paused,
+                ),
+                sw,
+            )
+        if swept is not None and swept.intent.side is Side.SELL:
+            return swept
+        chosen = (
+            core_hold.decide(core_view, c)
+            or momentum.decide(
+                MomentumView(
+                    now=at,
+                    session=session,
+                    account=account,
+                    snapshot=snapshot,
+                    quotes=quotes,
+                    bars=bars,
+                    paused=paused,
+                ),
+                p,
+            )
+            or swept
         )
         return "hold" if chosen is None else chosen
 

@@ -84,6 +84,19 @@ def _usable_quote(q: Quote | None, symbol: str, now: datetime, p: CoreParams) ->
     return q
 
 
+def shortfall(view: CoreView, p: CoreParams) -> Decimal | None:
+    """Dollars the core still has to buy to reach its targets; None if a quote is unusable."""
+    total = Decimal(0)
+    for sym, weight in p.weights:
+        q = _usable_quote(view.quotes.get(sym), sym, view.now, p)
+        if q is None:
+            return None
+        target = min(view.account.equity * weight, p.position_notional)
+        value = max(view.snapshot.position_quantity(sym), Decimal(0)) * q.midpoint
+        total += max(Decimal(0), target - value)
+    return total
+
+
 def decide(view: CoreView, p: CoreParams) -> SymbolIntent | None:
     now, s = view.now, view.session
     today = now.astimezone(MARKET_TZ).date()

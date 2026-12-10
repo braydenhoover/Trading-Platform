@@ -548,6 +548,25 @@ def test_position_cap() -> None:
     assert failed(run(i=i_ok)) == set()
 
 
+def test_cash_sweep_symbol_has_its_own_position_cap() -> None:
+    """D-056: only the policy's cash-sweep symbol gets the higher cap."""
+    sweep = ENGINE_TEST_LIMITS.model_copy(
+        update={
+            "cash_sweep_symbol": "AAPL",
+            "cash_sweep_max_position_pct_equity": D("0.35"),
+            "cash_sweep_max_position_notional": D("35000"),
+        }
+    )
+    held = inputs(
+        broker=broker(positions=(position(qty="50"),)),
+        account=account(long_market_value=D("9362.50")),
+    )
+    assert failed(assess(proposal(), held, now=NOW, limits=sweep)) == set()
+    assert_only(run(i=held), "max_position")  # same order, normal cap: rejected
+    assert sweep.position_cap("AAPL", D("100000")) == D("35000")
+    assert sweep.position_cap("MSFT", D("100000")) == ENGINE_TEST_LIMITS.max_position_notional
+
+
 def test_position_cap_counts_open_buys() -> None:
     pending = order(
         symbol="AAPL",

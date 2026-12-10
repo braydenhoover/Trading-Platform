@@ -96,7 +96,7 @@ def order(
 @pytest.mark.parametrize("limits", [FIXED_LIMITS, PAPER_LIMITS])
 def test_params_follow_the_risk_limits(limits: RiskLimits) -> None:
     p = momentum_params(limits)
-    assert set(p.symbols) == limits.allowlist
+    assert set(p.symbols) == limits.allowlist - {"SGOV"}  # cash sweep only (D-056)
     assert p.order_notional == limits.max_order_notional
     assert p.order_pct_equity == limits.max_order_pct_equity
     assert p.sizing_factor < 1
