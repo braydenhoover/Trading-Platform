@@ -135,7 +135,7 @@ class SpyTrendRunner(StrategyRunner):
 def momentum_params(limits: RiskLimits) -> MomentumParams:
     """Sizing and portfolio caps follow the risk limits, so they scale with RISK_POLICY."""
     return MomentumParams(
-        # SGOV is the cash sweep's parking spot, not something to trade (D-056).
+        # SGOV is the cash sweep's parking spot, not something to trade (D-057).
         symbols=tuple(sorted(limits.allowlist - {SWEEP_SYMBOL})),
         order_pct_equity=limits.max_order_pct_equity,
         order_notional=limits.max_order_notional,
@@ -166,7 +166,9 @@ class MomentumRunner(StrategyRunner):
         snapshot = broker.get_broker_snapshot()
         symbols = sorted(set(p.symbols) | {pos.symbol for pos in snapshot.positions})
         bars = {
-            s: broker.get_intraday_bars(s, minutes=p.bar_minutes, start=session.open_at, end=now)
+            s: broker.get_intraday_bars(
+                s, minutes=p.bar_minutes, start=now - p.bar_lookback, end=now
+            )
             for s in symbols
         }
         # Quotes last, so they are as fresh as possible. One bad symbol does not
@@ -230,7 +232,7 @@ def sweep_params(limits: RiskLimits) -> SweepParams:
 
 @dataclass
 class CoreMomentumRunner(StrategyRunner):
-    """Long-term core (D-055), intraday momentum, and the SGOV cash sweep (D-056).
+    """Long-term core (D-055), intraday momentum, and the SGOV cash sweep (D-057).
 
     At most one proposal per call, in this order: a sweep sell (frees cash),
     the core, momentum, then a sweep buy (parks what is left). Momentum never
@@ -264,7 +266,9 @@ class CoreMomentumRunner(StrategyRunner):
         snapshot = broker.get_broker_snapshot()
         traded = sorted((set(p.symbols) | {pos.symbol for pos in snapshot.positions}) - c.symbols)
         bars = {
-            s: broker.get_intraday_bars(s, minutes=p.bar_minutes, start=session.open_at, end=now)
+            s: broker.get_intraday_bars(
+                s, minutes=p.bar_minutes, start=now - p.bar_lookback, end=now
+            )
             for s in traded
         }
         quotes: dict[str, Quote] = {}

@@ -1,4 +1,4 @@
-"""Cash sweep: park spare cash in SGOV, sell it to fund trades (D-056).
+"""Cash sweep: park spare cash in SGOV, sell it to fund trades (D-057).
 
 SGOV holds 0-3 month US Treasury bills, so it pays roughly money-market interest
 and can be sold any minute the market is open. Each call proposes at most one

@@ -549,7 +549,7 @@ def test_position_cap() -> None:
 
 
 def test_cash_sweep_symbol_has_its_own_position_cap() -> None:
-    """D-056: only the policy's cash-sweep symbol gets the higher cap."""
+    """D-057: only the policy's cash-sweep symbol gets the higher cap."""
     sweep = ENGINE_TEST_LIMITS.model_copy(
         update={
             "cash_sweep_symbol": "AAPL",

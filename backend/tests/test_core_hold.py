@@ -160,7 +160,7 @@ def test_core_params_refuse_a_weight_over_the_position_cap() -> None:
 
 
 def test_momentum_leaves_core_holdings_alone_at_the_close() -> None:
-    """The flat-before-the-close rule must not sell the long-term holdings."""
+    """Momentum's exits never sell the long-term holdings, even late in the day."""
     p = replace(momentum_params(PAPER_LIMITS), leave_alone=C.symbols)
     late = datetime(2026, 12, 9, 20, 50, tzinfo=UTC)  # 15:50 ET: flatten time
     bars = {s: tuple(five_minute_bars(s, OPEN, falling(70))) for s in ("SPY", "AAPL")}

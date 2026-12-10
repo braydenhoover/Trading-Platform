@@ -27,7 +27,7 @@ class RiskLimits(DomainModel):
     max_position_notional: PositiveDecimal
     max_gross_exposure_pct_equity: PositiveDecimal
     max_open_positions: int = Field(gt=0)
-    # One cash-sweep symbol (a Treasury bill ETF) may have its own position cap (D-056).
+    # One cash-sweep symbol (a Treasury bill ETF) may have its own position cap (D-057).
     cash_sweep_symbol: Symbol | None = None
     cash_sweep_max_position_pct_equity: PositiveDecimal | None = None
     cash_sweep_max_position_notional: PositiveDecimal | None = None

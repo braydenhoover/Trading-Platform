@@ -55,6 +55,7 @@ Phase 4 exit: CI green; an end-to-end test drives proposal → risk → fake bro
 - [x] **P5-3 Start script.** `scripts/paper-trade.sh`. Tests: refuses without keys or Docker, never prints keys.
 - [x] **P5-6 Keys in the macOS Keychain.** `--save-keys` and Keychain lookup in the start script (D-052). Tests: keys read through a fake `security` and never printed; environment wins; save prompts via `-w` with no key argument; no Keychain refuses.
 - [x] **P5-7 Active momentum strategy.** D-053. Tests: buys the strongest rising symbol inside the order cap, exits first, flattens before the close, no late entries, needs 12 completed bars today, forming bar ignored, open orders and pauses block one symbol, 2 buys a day, 30-minute re-entry wait, stale or wide quotes, every portfolio cap pre-checked; runner pauses only the rejected symbol and survives one missing quote; intraday bars mapping fails closed.
+- [x] **P5-8 Hold overnight.** D-056. Tests: no sale at the close by default, weak exits still happen late, optional flatten still works, an overnight position gets a signal at 09:45 including the gap, extended-hours and old bars ignored, full carry through a worker restart (startup set, reconcile with the carried position, arm, exit).
 - [ ] **P5-5 Run at least 5 market days** (owner). Record real fixtures with the probe's `--record` during the run; check the still-open D-037 items (duplicate `client_order_id` status, null `submitted_at`).
 
 ## Owner to-dos

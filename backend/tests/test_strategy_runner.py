@@ -7,7 +7,7 @@ set or reconciliation is stale, and the worker can be armed by a human at its pr
 from __future__ import annotations
 
 import io
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -16,10 +16,11 @@ from tests.harness import TODAY, Clock, arm, make_broker, set_quote, tick
 from tests.strategy_helpers import five_minute_bars, rising, weekday_bars
 from tradeplat.brokers.base import BrokerUnavailable
 from tradeplat.brokers.fake import FakeBroker
-from tradeplat.domain import AuditEventType, Side
+from tradeplat.domain import AuditEventType, MarketSession, Side
 from tradeplat.execution.kill_switch import read_status, set_kill_switch
 from tradeplat.execution.ledger import InMemoryLedger
 from tradeplat.execution.pipeline import PipelineResult
+from tradeplat.execution.reconcile import reconcile
 from tradeplat.execution.strategy_runner import CoreMomentumRunner, MomentumRunner, SpyTrendRunner
 from tradeplat.ops import Context, main, run_worker
 from tradeplat.strategy import MOMENTUM, SPY_TREND
@@ -341,7 +342,7 @@ def test_core_momentum_trades_momentum_once_the_core_is_built(
 def test_core_momentum_parks_spare_cash_in_sgov_within_limits(
     ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
 ) -> None:
-    """D-056: after the core and momentum, spare cash goes to SGOV, inside every cap."""
+    """D-057: after the core and momentum, spare cash goes to SGOV, inside every cap."""
     _momentum_market(broker, clock)
     _core_quotes(broker, clock)
     set_quote(broker, "SGOV", "100.49", "100.51", clock.now)
@@ -365,3 +366,46 @@ def test_core_momentum_parks_spare_cash_in_sgov_within_limits(
     sgov = broker.get_broker_snapshot().position_quantity("SGOV") * D("100.50")
     assert D("20000") < sgov <= D("33250")
     assert account.long_market_value <= account.equity * D("0.85")  # reserve kept free
+
+
+def test_momentum_position_is_carried_overnight_and_exits_next_morning(
+    ledger: InMemoryLedger, broker: FakeBroker, clock: Clock
+) -> None:
+    """D-056: no sale at the close; the next day's worker start re-arms on a passing
+    reconciliation that includes the carried position, and the strategy can exit it."""
+    _momentum_market(broker, clock)
+    ctx = ctx_for(ledger, broker, clock, "yes\n")
+    run_worker(ctx, interval=60, iterations=1, strategy=MomentumRunner(), ask_to_arm=True)
+    (buy,) = broker.get_broker_snapshot().orders
+    assert buy.symbol == "MSFT"
+    broker.fill(buy.client_order_id, buy.quantity, buy.limit_price)
+
+    # 15:50 ET: still rising, nothing is sold before the close.
+    clock.now = datetime(2026, 12, 9, 20, 50, tzinfo=UTC)
+    for s in ("AAPL", "MSFT"):
+        set_quote(broker, s, str(broker.quotes[s].bid), str(broker.quotes[s].ask), clock.now)
+    assert reconcile(ledger, broker, clock=clock).status == "passed"
+    assert MomentumRunner().run_once(ledger, broker, clock=clock) == "hold"
+    assert broker.get_broker_snapshot().position_quantity("MSFT") == buy.quantity
+
+    # Next morning, 09:45 ET: the market opened 3% lower.
+    broker.expire_open_orders()
+    day2 = TODAY + timedelta(days=1)
+    clock.now = datetime(2026, 12, 10, 14, 45, tzinfo=UTC)
+    broker.sessions[day2] = MarketSession(
+        session_date=day2,
+        open_at=datetime(2026, 12, 10, 14, 30, tzinfo=UTC),
+        close_at=datetime(2026, 12, 10, 21, 0, tzinfo=UTC),
+        fetched_at=clock.now,
+    )
+    broker.intraday_bars["MSFT"] += five_minute_bars(
+        "MSFT", broker.sessions[day2].open_at, ["404.00", "403.50", "403.00"]
+    )
+    set_quote(broker, "MSFT", "402.99", "403.01", clock.now)
+    broker.quotes.pop("AAPL")
+    ctx.inp = io.StringIO("yes\n")
+    run_worker(ctx, interval=60, iterations=1, strategy=MomentumRunner(), ask_to_arm=True)
+    out = ctx.out.getvalue()  # type: ignore[attr-defined]
+    assert "ARMED" in out.split("Type yes")[-1]
+    sells = [o for o in broker.get_broker_snapshot().orders if o.side is Side.SELL]
+    assert [(o.symbol, o.quantity) for o in sells] == [("MSFT", buy.quantity)]

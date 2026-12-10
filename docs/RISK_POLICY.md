@@ -18,7 +18,7 @@ Every value below is a **recommended default (RD)** with the reason for it. Loos
 ## Instrument universe
 | Rule | Value | Reason |
 |---|---|---|
-| Allowlist | Explicit list of symbols in config. Starting list: `SPY`, `QQQ`, `IWM`, `DIA`, `AAPL`, `MSFT`, `GOOGL`, `AMZN`, `NVDA`, `META`, plus `SGOV` (0-3 month Treasury bill ETF, used only as the cash sweep; owner-approved 2026-12-10, D-056) | Highly liquid, tight spreads, so paper fills look like real fills. Anything not listed is rejected. |
+| Allowlist | Explicit list of symbols in config. Starting list: `SPY`, `QQQ`, `IWM`, `DIA`, `AAPL`, `MSFT`, `GOOGL`, `AMZN`, `NVDA`, `META`, plus `SGOV` (0-3 month Treasury bill ETF, used only as the cash sweep; owner-approved 2026-12-10, D-057) | Highly liquid, tight spreads, so paper fills look like real fills. Anything not listed is rejected. |
 | Asset classes | US-listed common stocks and plain ETFs only | Options, crypto, OTC and futures add risk the engine does not model yet. |
 | Excluded | Leveraged and inverse ETFs | Daily-reset products decay and can move 2–3x the index. |
 | Minimum price | $5.00 reference price | Avoids penny-stock spreads and halts. |
@@ -29,7 +29,7 @@ Every value below is a **recommended default (RD)** with the reason for it. Loos
 | Rule | Value | Reason |
 |---|---|---|
 | Max position per symbol | 20% of equity or $20,000 (was 10% / $10,000) | One bad name still cannot sink the account. |
-| Cash sweep position (`SGOV` only) | 35% of equity or $35,000 (owner-approved 2026-12-10, D-056) | SGOV holds 0-3 month US Treasury bills and barely moves; it parks cash that is not in stocks. The order cap, gross cap and every other check still apply. |
+| Cash sweep position (`SGOV` only) | 35% of equity or $35,000 (owner-approved 2026-12-10, D-057) | SGOV holds 0-3 month US Treasury bills and barely moves; it parks cash that is not in stocks. The order cap, gross cap and every other check still apply. |
 | Max gross exposure | 90% of equity (was 50%) | At least 10% stays in cash. Still no margin. |
 | Max open positions | 10 (was 8) | All ten allowlisted symbols at once. |
 | Margin | None. Buys must be covered by settled cash, not margin buying power. | Leverage multiplies losses; not needed to test the pipeline. |
