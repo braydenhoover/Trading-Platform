@@ -65,6 +65,7 @@ def gather_inputs(ledger: Ledger, broker: Broker, symbol: str, *, now: datetime)
         account=_read("account", broker.get_account),
         broker=_read("positions", broker.get_broker_snapshot),
         quote=_read("quote", lambda: broker.get_quote(symbol)),
+        asset=_read("asset", lambda: broker.get_asset(symbol)),
         session=_read("calendar", lambda: broker.get_session(today)),
         state=build_risk_state(ledger, now=now),
     )

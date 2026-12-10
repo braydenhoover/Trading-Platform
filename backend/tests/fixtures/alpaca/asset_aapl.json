@@ -1,0 +1,13 @@
+{
+  "borrow_status": "easy_to_borrow",
+  "class": "us_equity",
+  "exchange": "NASDAQ",
+  "fractionable": true,
+  "id": "00000000-0000-4000-8000-0000000000a1",
+  "marginable": true,
+  "name": "Apple Inc. Common Stock",
+  "shortable": true,
+  "status": "active",
+  "symbol": "AAPL",
+  "tradable": true
+}

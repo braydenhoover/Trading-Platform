@@ -21,6 +21,7 @@ from pydantic import ValidationError
 from tradeplat.brokers.base import BrokerDataError
 from tradeplat.domain.market import (
     AccountSnapshot,
+    Asset,
     DailyBar,
     IntradayBar,
     MarketSession,
@@ -104,6 +105,32 @@ def parse_account(obj: Mapping[str, Any], *, as_of: datetime) -> AccountSnapshot
             as_of=as_of,
         ),
         "account",
+    )
+
+
+def parse_asset(obj: Mapping[str, Any], *, symbol: str, as_of: datetime) -> Asset:
+    """``GET /v2/assets/{symbol}`` (trading spec ``Assets`` schema). Values are passed
+    through as sent; the risk engine judges them. Wrong types or symbol raise."""
+    if _get(obj, "symbol") != symbol:
+        raise BrokerDataError("asset is for a different symbol")
+    tradable = _get(obj, "tradable")
+    if not isinstance(tradable, bool):
+        raise BrokerDataError("asset field 'tradable' is not a boolean")
+    fields = {k: _get(obj, k) for k in ("name", "class", "exchange", "status")}
+    for key, value in fields.items():
+        if not isinstance(value, str):
+            raise BrokerDataError(f"asset field {key!r} is not a string")
+    return _validated(
+        lambda: Asset(
+            symbol=symbol,
+            name=fields["name"],
+            asset_class=fields["class"],
+            exchange=fields["exchange"],
+            status=fields["status"],
+            tradable=tradable,
+            as_of=as_of,
+        ),
+        "asset",
     )
 
 

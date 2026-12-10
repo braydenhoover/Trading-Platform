@@ -3,6 +3,7 @@
 from tradeplat.domain.audit import AuditEvent, AuditEventType, AuditRecord
 from tradeplat.domain.market import (
     AccountSnapshot,
+    Asset,
     BrokerSnapshot,
     DailyBar,
     IntradayBar,
@@ -24,6 +25,7 @@ from tradeplat.domain.types import Side
 
 __all__ = [
     "AccountSnapshot",
+    "Asset",
     "AuditEvent",
     "AuditEventType",
     "AuditRecord",

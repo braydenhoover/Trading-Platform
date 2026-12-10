@@ -17,6 +17,7 @@ from tradeplat.execution.pipeline import handle_proposal
 from tradeplat.execution.reconcile import reconcile
 from tradeplat.execution.state import build_risk_state
 from tradeplat.risk.limits import PAPER_LIMITS
+from tradeplat.strategy.universe import MOMENTUM_WATCHLIST
 
 D = Decimal
 
@@ -257,7 +258,7 @@ def test_losing_streak_limit_trips_the_kill_switch(
 ) -> None:
     n = PAPER_LIMITS.max_consecutive_losing_round_trips
     # Rotate symbols so no per-symbol buy cap gets in the way.
-    symbols = sorted(PAPER_LIMITS.allowlist)[:n]
+    symbols = sorted(MOMENTUM_WATCHLIST)[:n]
     assert len(symbols) == n
     for symbol in symbols:
         set_quote(broker, symbol, "99.95", "100.05", clock.now)

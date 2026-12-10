@@ -17,8 +17,24 @@ from pydantic import ValidationError
 from tradeplat.risk import PAPER_LIMITS, RiskLimits
 
 EXPECTED: dict[str, Any] = {
-    "allowlist": frozenset(
-        {"SPY", "QQQ", "IWM", "DIA", "AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META"}
+    "allowed_exchanges": frozenset({"NYSE", "NASDAQ", "ARCA", "NYSEARCA", "AMEX", "BATS"}),
+    "excluded_name_patterns": (
+        r"\b-?\d+(\.\d+)?X\b",
+        r"\bULTRA",
+        r"\bBULL\b",
+        r"\bBEAR\b",
+        r"\bINVERSE\b",
+        r"\bLEVERAGED?\b",
+        r"\bSHORT\b(?![- ]TERM)",
+        r"\bVIX\b",
+        r"\bVOLATILITY\b",
+        r"\bETNS?\b",
+        r"\bNOTES?\b",
+        r"\bDEBENTURES?\b",
+        r"\bPREFERRED\b",
+        r"\bWARRANTS?\b",
+        r"\bRIGHTS?\b",
+        r"\bUNITS?\b",
     ),
     "min_reference_price": Decimal("5.00"),
     "max_position_pct_equity": Decimal("0.20"),
@@ -44,6 +60,7 @@ EXPECTED: dict[str, Any] = {
     "max_consecutive_losing_round_trips": 8,
     "max_consecutive_submit_failures": 3,
     "max_quote_age": timedelta(seconds=5),
+    "max_asset_age": timedelta(seconds=60),
     "max_account_age": timedelta(seconds=60),
     "max_positions_age": timedelta(seconds=60),
     "max_reconciliation_age": timedelta(minutes=5),

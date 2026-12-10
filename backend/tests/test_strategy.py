@@ -94,7 +94,6 @@ def test_budget_is_well_inside_the_risk_policy_order_cap() -> None:
     p = TrendParams()
     assert p.target_notional < PAPER_LIMITS.max_order_notional
     assert p.target_pct_equity < PAPER_LIMITS.max_order_pct_equity
-    assert p.symbol in PAPER_LIMITS.allowlist
     assert p.max_quote_age <= PAPER_LIMITS.max_quote_age
 
 
